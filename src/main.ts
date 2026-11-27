@@ -1,8 +1,8 @@
 import type { KitchenScene } from './scene'
-import type { DishResult, Heat, IngredientId, PotId, Recipe } from './shared'
+import type { DishResult, Heat, IngredientId, MarketFoodId, PotId, Recipe } from './shared'
 import { KitchenAudio } from './audio'
 import { addIngredient, advance, createHearthKitchen, emptyPot, recipes, serve, setHeat, stir } from './game'
-import { ingredientNames } from './shared'
+import { ingredientNames, marketFoodIds } from './shared'
 import { fillIcons, showIcon } from './ui/icons'
 import './style.css'
 
@@ -22,6 +22,7 @@ const shelves: Record<'food' | 'seasoning', IngredientId[]> = {
     'mushroom',
     'tofu',
     'garlic',
+    ...marketFoodIds,
   ],
   seasoning: [
     'oil',
@@ -38,12 +39,22 @@ const canvas = element<HTMLCanvasElement>('world')
 const book = element<HTMLDialogElement>('book-dialog')
 const pauseMenu = element<HTMLDialogElement>('pause-dialog')
 const cue = element('pot-cue')
+const cuePaper = cue.parentElement!
+const cueHome = cuePaper.parentElement!
 const tiles = element('tiles')
 const primaryButton = element<HTMLButtonElement>('primary-action')
 const stirButton = element<HTMLButtonElement>('stir')
 const clearButton = element<HTMLButtonElement>('empty-pot')
 const note = element('guide')
 const resultCard = element('dish-result')
+const resultDialog = element<HTMLDialogElement>('result-dialog')
+const resultHome = resultCard.parentElement!
+const pantry = element('pantry-panel')
+const touchMedia = window.matchMedia('(pointer: coarse), (max-width: 1000px), (max-height: 560px)')
+const ingredientJobs = new Map<MarketFoodId, Promise<void>>()
+let touchLayout = touchMedia.matches
+let pantryOpen = false
+let recipeFilter: 'all' | PotId = 'all'
 let selected: PotId = 'wok'
 let held: IngredientId | null = null
 let shelf: keyof typeof shelves = 'food'
@@ -98,6 +109,53 @@ loadNotebook()
 const audio = new KitchenAudio(sound)
 fillIcons()
 
+/** 同步抽屉的可访问性，并跟随手机浏览器栏调整可见高度。 */
+function renderLayout(): void {
+  const height = window.visualViewport?.height ?? window.innerHeight
+  touchLayout = touchMedia.matches
+  element('kitchen').classList.toggle('touch-layout', touchLayout)
+  element('kitchen').classList.toggle('pantry-open', touchLayout && pantryOpen)
+  element('kitchen').classList.toggle('short-screen', height < 360 && window.innerWidth > height)
+  document.documentElement.style.setProperty('--app-height', `${height}px`)
+  pantry.inert = touchLayout && !pantryOpen
+  pantry.setAttribute('aria-hidden', String(touchLayout && !pantryOpen))
+  element('pantry-toggle').setAttribute('aria-expanded', String(pantryOpen))
+  element('pantry-toggle-name').textContent = pantryOpen ? '收起' : '选料'
+  const cueParent = touchLayout
+    ? element('lower-controls')
+    : cueHome
+  if (cuePaper.parentElement !== cueParent)
+    cueParent.append(cuePaper)
+  renderPantryPages()
+}
+
+/** 选料时暂停火候，收起抽屉后从当前时刻恢复。 */
+function setPantryOpen(open: boolean): void {
+  pantryOpen = open
+  renderLayout()
+  resumeClock()
+}
+
+/** 按横向滚动位置更新桌面食材架的页码。 */
+function renderPantryPages(): void {
+  const width = tiles.clientWidth
+  const pages = width > 0
+    ? Math.max(1, Math.round(tiles.scrollWidth / width))
+    : 1
+  const current = width > 0
+    ? Math.min(pages, Math.round(tiles.scrollLeft / width) + 1)
+    : 1
+  element('pantry-page').textContent = `${current}/${pages}`
+  element<HTMLButtonElement>('prev-pantry').disabled = current <= 1
+  element<HTMLButtonElement>('next-pantry').disabled = current >= pages
+}
+
+/** 放回手里的食材，锅内已经加入的份数不受影响。 */
+function cancelHeld(): void {
+  held = null
+  renderControls()
+}
+
 /** 短暂显示操作结果，避免在厨房中长期遮挡视野。 */
 function notify(message: string): void {
   const toast = element('feedback')
@@ -138,6 +196,14 @@ function renderControls(): void {
   clearButton.title = `清空${potNames[selected]}`
   primaryButton.disabled = !held && empty
   primaryButton.classList.toggle('carrying', Boolean(held))
+  element('kitchen').classList.toggle('is-holding', Boolean(held))
+  element('held-strip').hidden = !held
+  if (held) {
+    element<HTMLImageElement>('held-image').src = shelves.food.includes(held)
+      ? `/ui/plated-${held}.webp`
+      : `/pantry/${held}.webp`
+    element('held-label').textContent = `已拿起${ingredientNames[held]} · 点锅下料`
+  }
   element('primary-name').textContent = held
     ? `放入${potNames[selected]}`
     : '盛出'
@@ -180,13 +246,19 @@ function renderShelf(): void {
     label.textContent = ingredientNames[id]
     const count = document.createElement('small')
     count.className = 'tile-count'
-    button.append(img, label, count)
+    const caption = document.createElement('span')
+    caption.className = 'tile-caption'
+    caption.append(label, count)
+    button.append(img, caption)
     button.addEventListener('click', () => chooseIngredient(id))
     return button
   })
-  tiles.style.setProperty('--tiles', String(buttons.length))
+  element('pantry-hint').textContent = `${buttons.length}种 · 上滑选料`
   tiles.replaceChildren(...buttons)
+  tiles.scrollLeft = 0
+  tiles.scrollTop = 0
   renderControls()
+  requestAnimationFrame(renderPantryPages)
 }
 
 /** 拿起一份食材，再次选择同一份即可放回料篮。 */
@@ -195,6 +267,10 @@ function chooseIngredient(id: IngredientId): void {
   held = held === id
     ? null
     : id
+  if (marketFoodIds.includes(id as MarketFoodId))
+    void ensureMarketModel(id as MarketFoodId)
+  if (touchLayout)
+    setPantryOpen(false)
   const targetShelf = shelves.food.includes(id)
     ? 'food'
     : 'seasoning'
@@ -205,9 +281,13 @@ function chooseIngredient(id: IngredientId): void {
   else {
     renderControls()
   }
-  notify(held
-    ? `拿起了${ingredientNames[id]}，点锅下料`
-    : `已放回${ingredientNames[id]}`)
+  if (held) {
+    clearTimeout(timer)
+    element('feedback').hidden = true
+  }
+  else if (!touchLayout) {
+    notify(`已放回${ingredientNames[id]}`)
+  }
 }
 
 /** 选中灶台上的锅，手中拿有食材时同时完成投料。 */
@@ -235,6 +315,7 @@ function renderNote(): void {
   showIcon(toggle, folded ? 'down' : 'up')
   element('note-steps').hidden = folded
   element('note-title').textContent = pinned.name
+  element('touch-recipe-name').textContent = pinned.name
   const illustration = element<HTMLImageElement>('note-dish')
   illustration.src = `/ui/dish-${pinned.id}.webp`
   illustration.alt = `${pinned.name}成菜`
@@ -250,13 +331,23 @@ function renderNote(): void {
   element<HTMLButtonElement>('next-step').disabled = step === pinned.steps.length - 1
 }
 
-/** 显示食谱列表和做法，并标记本机做成功的菜。 */
-function readRecipe(recipe: Recipe): void {
-  reading = recipe
-  element('recipe-list').replaceChildren(...recipes.map((dish) => {
+/** 重建符合锅具筛选的菜谱列表，读一道菜时保留列表滚动位置。 */
+function renderRecipeList(): void {
+  document.querySelectorAll<HTMLButtonElement>('[data-recipe-filter]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.recipeFilter === recipeFilter))
+  })
+  const visible = recipes.filter(recipe => recipeFilter === 'all' || recipe.pot === recipeFilter)
+  element('recipe-list').replaceChildren(...visible.map((dish) => {
     const button = document.createElement('button')
-    button.textContent = dish.name
+    button.dataset.recipe = dish.id
     button.setAttribute('aria-pressed', String(dish === reading))
+    const image = document.createElement('img')
+    image.src = `/ui/dish-${dish.id}.webp`
+    image.alt = ''
+    image.loading = 'lazy'
+    const name = document.createElement('span')
+    name.textContent = dish.name
+    button.append(image, name)
     if (mastered.has(dish.id)) {
       const check = document.createElement('small')
       check.textContent = '已做'
@@ -265,6 +356,16 @@ function readRecipe(recipe: Recipe): void {
     button.addEventListener('click', () => readRecipe(dish))
     return button
   }))
+}
+
+/** 显示选中菜品的做法，竖屏时进入独立的阅读页。 */
+function readRecipe(recipe: Recipe, reveal = true): void {
+  reading = recipe
+  if (reveal)
+    book.dataset.view = 'detail'
+  element('recipe-list').querySelectorAll<HTMLButtonElement>('[data-recipe]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.recipe === recipe.id))
+  })
   element('recipe-pot').textContent = potNames[recipe.pot]
   element('recipe-name').textContent = recipe.name
   const illustration = element<HTMLImageElement>('recipe-illustration')
@@ -280,6 +381,7 @@ function readRecipe(recipe: Recipe): void {
     item.textContent = direction
     return item
   }))
+  document.querySelector('.recipe-content')?.scrollTo(0, 0)
 }
 
 /** 将菜品点评放在灶边，空出灶台让玩家看清装好的菜。 */
@@ -297,13 +399,26 @@ function displayDish(result: DishResult): void {
   element('result-text').textContent = result.feedback
   resultCard.hidden = false
   note.hidden = true
+  if (touchLayout) {
+    element('result-mount').append(resultCard)
+    resultDialog.showModal()
+    resumeClock()
+  }
+}
+
+/** 收起点评，让触屏玩家回到完整的灶台。 */
+function closeResult(): void {
+  resultCard.hidden = true
+  note.hidden = false
+  if (resultDialog.open)
+    resultDialog.close()
 }
 
 /** 收起弹窗后从当前时刻恢复，忽略读食谱时经过的时间。 */
 function resumeClock(): void {
   lastTime = performance.now()
   remainder = 0
-  audio.update(kitchen, document.hidden || book.open || pauseMenu.open)
+  audio.update(kitchen, document.hidden || book.open || pauseMenu.open || resultDialog.open || (touchLayout && pantryOpen))
 }
 
 /** 更新声音开关的图标和读屏文字。 */
@@ -315,30 +430,53 @@ function renderSound(): void {
 }
 
 /** 打开灶边的食谱，同时暂停两口锅的计时。 */
-function openBook(): void {
-  readRecipe(pinned)
+function openBook(detail = false): void {
+  setPantryOpen(false)
+  recipeFilter = 'all'
+  reading = pinned
+  renderRecipeList()
+  readRecipe(pinned, false)
+  book.dataset.view = detail ? 'detail' : 'list'
   book.showModal()
   resumeClock()
 }
 
-element('book-button').addEventListener('click', openBook)
-element('note-title').addEventListener('click', openBook)
+element('book-button').addEventListener('click', () => openBook())
+element('note-title').addEventListener('click', () => openBook(true))
+element('touch-recipe').addEventListener('click', () => openBook(true))
+element('back-recipes').addEventListener('click', () => {
+  book.dataset.view = 'list'
+})
+document.querySelectorAll<HTMLButtonElement>('[data-recipe-filter]').forEach((button) => {
+  button.addEventListener('click', () => {
+    recipeFilter = button.dataset.recipeFilter as 'all' | PotId
+    renderRecipeList()
+    const first = recipes.find(recipe => recipeFilter === 'all' || recipe.pot === recipeFilter)
+    if (first && recipeFilter !== 'all' && reading.pot !== recipeFilter)
+      readRecipe(first, false)
+  })
+})
 element('close-book').addEventListener('click', () => book.close())
 element('pin-recipe').addEventListener('click', () => {
   pinned = reading
   selected = pinned.pot
   step = 0
-  folded = false
+  folded = touchLayout
   note.hidden = false
   resultCard.hidden = true
   book.close()
   renderNote()
   renderControls()
   saveNotebook()
+  if (touchLayout)
+    notify(`灶边食谱：${pinned.name}`)
 })
-element('close-result').addEventListener('click', () => {
+element('close-result').addEventListener('click', closeResult)
+element('result-resume').addEventListener('click', closeResult)
+resultDialog.addEventListener('close', () => {
   resultCard.hidden = true
   note.hidden = false
+  resultHome.insertBefore(resultCard, element('load-message'))
 })
 element('fold-note').addEventListener('click', () => {
   folded = !folded
@@ -357,7 +495,7 @@ element('pause').addEventListener('click', () => {
   resumeClock()
 })
 element('resume').addEventListener('click', () => pauseMenu.close())
-for (const dialog of [book, pauseMenu]) {
+for (const dialog of [book, pauseMenu, resultDialog]) {
   dialog.addEventListener('close', resumeClock)
   dialog.addEventListener('click', (event) => {
     if (event.target !== dialog)
@@ -380,6 +518,37 @@ document.addEventListener('click', () => {
   renderCue()
 }, { once: true })
 document.addEventListener('visibilitychange', resumeClock)
+window.addEventListener('resize', renderLayout)
+window.visualViewport?.addEventListener('resize', renderLayout)
+touchMedia.addEventListener('change', renderLayout)
+element('pantry-toggle').addEventListener('click', () => setPantryOpen(!pantryOpen))
+element('close-pantry').addEventListener('click', () => setPantryOpen(false))
+element('cancel-held').addEventListener('click', cancelHeld)
+element('prev-pantry').addEventListener('click', () => tiles.scrollBy({ left: -tiles.clientWidth, behavior: 'auto' }))
+element('next-pantry').addEventListener('click', () => tiles.scrollBy({ left: tiles.clientWidth, behavior: 'auto' }))
+tiles.addEventListener('scroll', renderPantryPages, { passive: true })
+element('reset-look').addEventListener('click', () => {
+  setPantryOpen(false)
+  scene?.resetLook()
+  element('look-hint').hidden = true
+  notify('镜头已回到灶前')
+})
+let pointerStart: PointerEvent | undefined
+canvas.addEventListener('pointerdown', (event) => {
+  pointerStart = event
+  if (pantryOpen)
+    setPantryOpen(false)
+})
+canvas.addEventListener('pointermove', (event) => {
+  if (pointerStart && Math.hypot(event.clientX - pointerStart.clientX, event.clientY - pointerStart.clientY) > 10)
+    element('look-hint').hidden = true
+})
+canvas.addEventListener('pointerup', () => {
+  pointerStart = undefined
+})
+window.setTimeout(() => {
+  element('look-hint').hidden = true
+}, 8000)
 document.querySelectorAll<HTMLButtonElement>('[data-pot]').forEach((button) => {
   button.addEventListener('click', () => choosePot(button.dataset.pot as PotId))
 })
@@ -412,6 +581,7 @@ primaryButton.addEventListener('click', () => {
     choosePot(selected)
     return
   }
+  setPantryOpen(false)
   // 装盘前让三维场景读到最后的配料，快速连续操作也能摆出正确的成菜。
   scene?.update(kitchen, selected, held, 0)
   const result = serve(kitchen, selected)
@@ -423,9 +593,9 @@ primaryButton.addEventListener('click', () => {
   renderControls()
 })
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !book.open && !pauseMenu.open && held) {
-    held = null
-    renderControls()
+  if (event.key === 'Escape' && !book.open && !pauseMenu.open && !resultDialog.open) {
+    setPantryOpen(false)
+    cancelHeld()
   }
 })
 
@@ -433,7 +603,7 @@ window.addEventListener('keydown', (event) => {
 function frame(now: number): void {
   const dt = Math.max(0, (now - (lastTime || now)) / 1000)
   lastTime = now
-  const paused = book.open || pauseMenu.open || document.hidden || !scene
+  const paused = book.open || pauseMenu.open || resultDialog.open || (touchLayout && pantryOpen) || document.hidden || !scene
   if (!paused) {
     remainder += Math.min(dt, 0.5)
     const ticks = Math.floor((remainder + 1e-9) * 10)
@@ -457,10 +627,32 @@ function frame(now: number): void {
 }
 
 renderShelf()
+renderLayout()
 renderNote()
 renderSound()
 element('book-count').textContent = `${mastered.size}/${recipes.length}`
 requestAnimationFrame(frame)
+
+/** 菜市模型按编号只加载一次，玩家拿取时可优先开始这一件。 */
+function ensureMarketModel(id: MarketFoodId): Promise<void> {
+  const existing = ingredientJobs.get(id)
+  if (existing)
+    return existing
+  if (!scene)
+    return Promise.resolve()
+  const job = scene.useIngredientModel(id, `/models/market-${id}.glb`).catch(() => {
+    // 下次拿取时可重新加载，基础食材可立即下锅。
+    ingredientJobs.delete(id)
+  })
+  ingredientJobs.set(id, job)
+  return job
+}
+
+/** 基础厨房就绪后依次预载菜市模型，避免启动时同时下载全部食材。 */
+async function loadMarketModels(): Promise<void> {
+  for (const id of marketFoodIds)
+    await ensureMarketModel(id)
+}
 
 /** 先打开柴火厨房，再分别加载铁器、陶器和菜品，各自就绪后即可显示。 */
 async function start(): Promise<void> {
@@ -468,6 +660,15 @@ async function start(): Promise<void> {
   try {
     const { createKitchenScene } = await import('./scene')
     const kitchenScene = await createKitchenScene(canvas, { onIngredient: chooseIngredient, onPot: choosePot })
+    try {
+      await kitchenScene.useInteriorModel('/models/hearth-interior.glb')
+    }
+    catch {
+      // 补充房间未载入时先使用基础房间，稍后只重试一次。
+      window.setTimeout(() => {
+        void kitchenScene.useInteriorModel('/models/hearth-interior.glb').catch(() => {})
+      }, 5000)
+    }
     scene = kitchenScene
     loading.hidden = true
     resumeClock()
@@ -482,6 +683,7 @@ async function start(): Promise<void> {
     ])
     if (results.some(result => result.status === 'rejected'))
       notify('个别精细模型未载入，灶台可照常使用。')
+    void loadMarketModels()
   }
   catch {
     loading.hidden = false

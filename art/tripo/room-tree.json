@@ -1,0 +1,13 @@
+{
+  "name": "room-tree",
+  "prompt": "窗外的果树",
+  "version": "Nexus-v2.0-20260801",
+  "idempotencyKey": "window-wok-nexus-v2-room-tree-01",
+  "reference": "art/references/room-tree.png",
+  "referenceSha256": "a9cb7b9238965c7347b3f8deae7840841e6488b3c85be9b14864a649b1f720cd",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c7f-2d3c-722b-adfd-58bd61af2ebc",
+  "modelId": "01a21c80-498e-7222-b5ee-e04658583463",
+  "texture": true,
+  "pbr": true
+}

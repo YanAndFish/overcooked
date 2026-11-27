@@ -1,0 +1,13 @@
+{
+  "name": "room-sconce",
+  "prompt": "带蜂蜡的墙挂铁烛台",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-sconce-01",
+  "reference": "art/references/room-sconce.png",
+  "referenceSha256": "262fc882c7f3e0a1d53baa98622e9ff1f72729ec214ceb62238b9998d469178a",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c6b-4431-748d-b6d8-a1751883ad08",
+  "modelId": "01a21c6c-3ee4-7323-bdf3-b425babffb8a",
+  "texture": true,
+  "pbr": true
+}

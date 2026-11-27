@@ -1,0 +1,14 @@
+{
+  "name": "room-basket",
+  "prompt": "藤编提篮的内外侧和围边",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-basket-02",
+  "reference": "art/references/room-basket.png",
+  "referenceSha256": "f10e5c937759e5def050c32670d7b138fe1ff139feec84cfdbf7e3a22a9abecf",
+  "method": "tripo_image_to_model",
+  "attempt": 2,
+  "taskId": "01a21c77-bc02-7e62-a5dd-bdabb196d8eb",
+  "modelId": "01a21c7a-8125-7abc-9039-ad17de15ea06",
+  "texture": true,
+  "pbr": true
+}

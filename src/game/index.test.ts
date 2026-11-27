@@ -104,10 +104,10 @@ describe('六道家常菜', () => {
     expect(serve(kitchen, 'stockpot')).toMatchObject({ kind: 'recipe', name: '青菜豆腐汤', recipeId: 'greens-tofu-soup' })
   })
 
-  it('六道食谱分别提供所用锅具和中文做法', () => {
-    expect(recipes).toHaveLength(6)
-    expect(new Set(recipes.map(recipe => recipe.id)).size).toBe(6)
-    expect(recipes.filter(recipe => recipe.pot === 'wok')).toHaveLength(3)
+  it('十四道食谱分别提供所用锅具和中文做法', () => {
+    expect(recipes).toHaveLength(14)
+    expect(new Set(recipes.map(recipe => recipe.id)).size).toBe(14)
+    expect(recipes.filter(recipe => recipe.pot === 'wok')).toHaveLength(8)
     expect(recipes.every(recipe => recipe.steps.length >= 3)).toBe(true)
   })
 })

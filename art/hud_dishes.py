@@ -1,7 +1,7 @@
 """用 Blender 为食谱生成透明成菜插图。
 
 运行：Blender --background --factory-startup --python art/hud_dishes.py
-番茄炒蛋使用定稿图内的盘中插图，由 hud_assets.py 提取。
+番茄炒蛋使用游戏模型配盘，其他菜品使用本文件的 Blender 模型。
 """
 
 import importlib.util
@@ -132,27 +132,14 @@ def cooked_dish(recipe):
     return True
 
 
-art.import_food = cooked_dish
-for recipe_id in ('garlic-greens', 'pan-tofu', 'tomato-egg-soup', 'mushroom-tofu-soup', 'greens-tofu-soup'):
-    art.render(recipe_id, 256, 64)
-    target = ROOT / 'public' / 'ui' / f'dish-{recipe_id}.webp'
-    (ROOT / 'public' / 'pantry' / f'{recipe_id}.webp').replace(target)
-    # 缩小透明留白，让不同盘形在纸条上使用相近的可见宽度。
-    subprocess.run(
-        [
-            'python3',
-            '-c',
-            '''
-from PIL import Image
-import sys
-image = Image.open(sys.argv[1]).convert('RGBA')
-image = image.crop(image.getchannel('A').getbbox())
-image.thumbnail((234, 234), Image.Resampling.LANCZOS)
-canvas = Image.new('RGBA', (256, 256))
-canvas.alpha_composite(image, ((256-image.width)//2, (256-image.height)//2))
-canvas.save(sys.argv[1], 'WEBP', quality=97, method=6)
-''',
-            str(target),
-        ],
-        check=True,
-    )
+def main():
+    """使用统一光线重绘旧六道菜，输出高分辨率透明图。"""
+    import runpy
+    api = runpy.run_path(str(ROOT / 'art' / 'market_food.py'))
+    for recipe_id in api['LEGACY_DISHES']:
+        api['render_legacy_dish'](recipe_id, 48)
+    api['write_report']()
+
+
+if __name__ == '__main__':
+    main()

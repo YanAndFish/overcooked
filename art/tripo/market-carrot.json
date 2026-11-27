@@ -1,0 +1,13 @@
+{
+  "name": "market-carrot",
+  "prompt": "完整橙色胡萝卜，茎端留短叶柄",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-market-20261127-market-carrot-01",
+  "reference": "art/references/market-carrot.png",
+  "referenceSha256": "d5e2a80ec09fdd995cc15f660ccae2d132feee4f1324cba2510936d225c4b64f",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c61-8a5c-7c41-94de-40e0def36652",
+  "modelId": "01a21c62-5e04-718c-aa13-2030571b40bc",
+  "texture": true,
+  "pbr": true
+}

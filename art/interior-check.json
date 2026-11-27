@@ -1,0 +1,29 @@
+{
+  "glbBytes": 7748464,
+  "triangles": 138734,
+  "embeddedImages": 36,
+  "editableMeshes": 442,
+  "tripoInstances": {
+    "room-basin": 1,
+    "room-basket": 2,
+    "room-cabinet": 2,
+    "room-herb-pot": 2,
+    "room-herbs": 3,
+    "room-masonry": 1,
+    "room-mortar": 1,
+    "room-sconce": 2,
+    "room-steamer": 2,
+    "room-storage-jar": 6,
+    "room-tree": 6
+  },
+  "openings": {
+    "wok": {
+      "fireboxDepthMeters": 0.507,
+      "hobDepthMeters": 0.11
+    },
+    "stockpot": {
+      "fireboxDepthMeters": 0.515,
+      "hobDepthMeters": 0.11
+    }
+  }
+}

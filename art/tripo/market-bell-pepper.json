@@ -1,0 +1,13 @@
+{
+  "name": "market-bell-pepper",
+  "prompt": "有明显棱瓣和绿蒂的青椒",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-market-20261127-market-bell-pepper-01",
+  "reference": "art/references/market-bell-pepper.png",
+  "referenceSha256": "88c5dbbbbece369f2d353ed23a119bab6484e49cd68a53e06b67b1ebe647ec32",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c61-1615-7ed4-af9e-0ee11e9182f2",
+  "modelId": "01a21c62-8c4f-7996-9a32-6fce3b7a2380",
+  "texture": true,
+  "pbr": true
+}

@@ -1,7 +1,8 @@
-import type { DishResult, Heat, IngredientId, KitchenView, PotId, PotView, Recipe } from '../shared'
+import type { DishResult, Heat, IngredientId, KitchenView, MarketFoodId, PotId, PotView, Recipe } from '../shared'
+import { marketFoodIds } from '../shared'
 
-/** 需要受热的食材，蒜也会参与熟度计算。 */
-type FoodId = 'tomato' | 'egg' | 'greens' | 'mushroom' | 'tofu' | 'garlic'
+/** 需要记录受热时间的食材。 */
+type FoodId = 'tomato' | 'egg' | 'greens' | 'mushroom' | 'tofu' | 'garlic' | MarketFoodId
 
 /** 单次投料的受热记录，用来区分先放和后放的食材。 */
 interface Portion {
@@ -43,38 +44,45 @@ const foods: FoodId[] = [
   'mushroom',
   'tofu',
   'garlic',
+  ...marketFoodIds,
 ]
-const mainFoods: FoodId[] = [
-  'tomato',
-  'egg',
-  'greens',
-  'mushroom',
-  'tofu',
-]
+const mainFoods: FoodId[] = foods.filter(id => id !== 'garlic')
 const potIds: PotId[] = ['wok', 'stockpot']
 const roomTemperature = 22
 const readyThreshold = 0.82
 
 const cookSeconds: Record<PotId, Record<FoodId, number>> = {
   wok: {
-    tomato: 7,
-    egg: 6,
-    greens: 6,
-    mushroom: 11,
-    tofu: 14,
-    garlic: 3,
+    'tomato': 7,
+    'egg': 6,
+    'greens': 6,
+    'mushroom': 11,
+    'tofu': 14,
+    'garlic': 3,
+    'potato': 18,
+    'carrot': 14,
+    'bell-pepper': 6,
+    'eggplant': 18,
+    'lotus-root': 14,
+    'corn': 14,
   },
   stockpot: {
-    tomato: 8,
-    egg: 5,
-    greens: 6,
-    mushroom: 11,
-    tofu: 11,
-    garlic: 4,
+    'tomato': 8,
+    'egg': 5,
+    'greens': 6,
+    'mushroom': 11,
+    'tofu': 11,
+    'garlic': 4,
+    'potato': 20,
+    'carrot': 21,
+    'bell-pepper': 8,
+    'eggplant': 16,
+    'lotus-root': 25,
+    'corn': 22,
   },
 }
 
-/** 六道菜的做法适合中火，调味和下锅顺序允许玩家自由调整。 */
+/** 十四道菜使用游戏中的份数和烹饪秒数，食材均按步骤备好。 */
 export const recipes: Recipe[] = [
   {
     id: 'tomato-eggs',
@@ -123,6 +131,115 @@ export const recipes: Recipe[] = [
     pot: 'stockpot',
     ingredients: ['water', 'tofu', 'greens', 'salt'],
     steps: ['汤锅加入一份水和一份豆腐，开中火。', '约 12 秒后汤水煮开，下一份青菜。', '加一份盐，轻轻搅动，再煮约 12 秒。看到“食材熟透了”就盛出。'],
+  },
+  {
+    id: 'pepper-potatoes',
+    name: '青椒土豆丝',
+    pot: 'wok',
+    ingredients: [
+      'oil',
+      'garlic',
+      'potato',
+      'bell-pepper',
+      'salt',
+    ],
+    steps: [
+      '备一份土豆丝和一份青椒丝。土豆丝泡洗后沥干，油、蒜和盐各一份。',
+      '炒锅开中火，加油温锅约 4 秒。下蒜和土豆丝，翻炒约 10 秒。',
+      '加入青椒丝和盐，再炒约 10 秒，每隔几秒翻动一次。',
+      '土豆丝断生、青椒熟而有脆感，看到“食材熟透了”就盛盘。',
+    ],
+  },
+  {
+    id: 'three-delights',
+    name: '地三鲜',
+    pot: 'wok',
+    ingredients: [
+      'oil',
+      'potato',
+      'eggplant',
+      'garlic',
+      'bell-pepper',
+      'soy',
+    ],
+    steps: [
+      '备土豆块、茄子块、青椒块各一份。油两份，蒜和生抽各一份。',
+      '炒锅开中火，加两份油温锅约 4 秒。先下土豆，翻面煎约 6 秒。',
+      '加入茄子和蒜，翻炒约 10 秒。再下青椒和生抽，翻炒约 8 秒。',
+      '土豆没有硬心，茄子软透，青椒断生。看到“食材熟透了”就盛盘。',
+    ],
+  },
+  {
+    id: 'garlic-eggplant',
+    name: '蒜香茄子',
+    pot: 'wok',
+    ingredients: ['oil', 'garlic', 'eggplant', 'soy'],
+    steps: [
+      '备一份茄子条，油、蒜和生抽各一份。',
+      '炒锅开中火，加油温锅约 4 秒。下蒜和茄子，翻炒约 12 秒。',
+      '淋入生抽，再炒约 8 秒。每隔几秒翻动，让茄子各面受热。',
+      '茄子由紧实变软，茄肉熟透。看到“食材熟透了”就盛盘。',
+    ],
+  },
+  {
+    id: 'pepper-eggs',
+    name: '青椒炒蛋',
+    pot: 'wok',
+    ingredients: ['oil', 'egg', 'bell-pepper', 'salt'],
+    steps: [
+      '备一份蛋液和一份青椒块，油和盐各一份。',
+      '炒锅开中火，加油温锅约 4 秒。下蛋液，轻轻翻动约 3 秒。',
+      '加入青椒和盐，再翻炒约 10 秒。',
+      '蛋液凝固，青椒断生且保留清香。看到“食材熟透了”就盛盘。',
+    ],
+  },
+  {
+    id: 'lotus-stir-fry',
+    name: '清炒藕片',
+    pot: 'wok',
+    ingredients: ['oil', 'garlic', 'lotus-root', 'salt'],
+    steps: [
+      '备一份薄藕片，冲洗后沥干。油、蒜和盐各一份。',
+      '炒锅开中火，加油温锅约 4 秒。下蒜和藕片，翻炒约 10 秒。',
+      '加盐，再炒约 8 秒，每隔几秒翻动一次。',
+      '藕片断生，边缘稍透亮，口感清脆。看到“食材熟透了”就盛盘。',
+    ],
+  },
+  {
+    id: 'corn-lotus-soup',
+    name: '玉米莲藕汤',
+    pot: 'stockpot',
+    ingredients: ['water', 'corn', 'lotus-root', 'salt'],
+    steps: [
+      '备一份玉米段、一份莲藕块和一份盐，清水两份。',
+      '汤锅加入两份水、玉米和莲藕，开中火，约 14 秒后汤水煮开。',
+      '再煮约 22 秒，中途轻轻搅动。出锅前加盐。',
+      '莲藕煮软，玉米熟透，汤里有自然的清甜。看到“食材熟透了”就盛出。',
+    ],
+  },
+  {
+    id: 'tomato-potato-soup',
+    name: '番茄土豆汤',
+    pot: 'stockpot',
+    ingredients: ['water', 'potato', 'tomato', 'salt'],
+    steps: [
+      '备土豆小块和番茄块各一份，清水和盐各一份。',
+      '汤锅加入一份水和土豆，开中火，煮约 12 秒。',
+      '汤水煮开后加入番茄和盐，再煮约 20 秒，中途轻轻搅动。',
+      '土豆熟透、没有硬心，番茄煮出酸甜汤汁。看到“食材熟透了”就盛出。',
+    ],
+  },
+  {
+    id: 'carrot-corn-soup',
+    name: '胡萝卜玉米汤',
+    pot: 'stockpot',
+    ingredients: ['water', 'carrot', 'corn', 'salt'],
+    steps: [
+      '备胡萝卜小块和玉米段各一份，盐一份，清水两份。',
+      '汤锅加入两份水、胡萝卜和玉米，开中火，约 14 秒后汤水煮开。',
+      '再煮约 18 秒，中途轻轻搅动，出锅前加盐。',
+      '胡萝卜软甜，玉米熟透，汤色带淡淡金黄。看到“食材熟透了”就盛出。',
+    ],
   },
 ]
 
@@ -378,24 +495,31 @@ function sameMainFoods(pot: CookingPot, expected: FoodId[]): boolean {
 
 /** 找到与锅具和主料相符的食谱，多加一种主料会成为自由搭配。 */
 function findRecipe(pot: CookingPot): Recipe | undefined {
-  let id: string | undefined
-  if (pot.id === 'wok' && pot.water < 0.35) {
-    if (sameMainFoods(pot, ['tomato', 'egg']))
-      id = 'tomato-eggs'
-    else if (sameMainFoods(pot, ['greens']) && (pot.contents.garlic ?? 0) > 0)
-      id = 'garlic-greens'
-    else if (sameMainFoods(pot, ['tofu']))
-      id = 'pan-tofu'
+  if (pot.id === 'wok'
+    ? pot.water >= 0.35
+    : pot.water < 0.2) {
+    return undefined
   }
-  else if (pot.id === 'stockpot' && pot.water >= 0.2) {
-    if (sameMainFoods(pot, ['tomato', 'egg']))
-      id = 'tomato-egg-soup'
-    else if (sameMainFoods(pot, ['mushroom', 'tofu']))
-      id = 'mushroom-tofu-soup'
-    else if (sameMainFoods(pot, ['greens', 'tofu']))
-      id = 'greens-tofu-soup'
-  }
-  return recipes.find(recipe => recipe.id === id)
+
+  return recipes.find((recipe) => {
+    const expected = recipe.ingredients.filter((id): id is FoodId => isFood(id) && id !== 'garlic')
+    const needsGarlic = recipe.id === 'garlic-greens' || recipe.id === 'garlic-eggplant'
+    return recipe.pot === pot.id
+      && sameMainFoods(pot, expected)
+      && (!needsGarlic || (pot.contents.garlic ?? 0) > 0)
+  })
+}
+
+/** 新菜按主料说明口感，额外调味由实际投料补充。 */
+const recipeFlavors: Record<string, string> = {
+  'pepper-potatoes': '土豆丝熟透而爽脆，青椒带来清香，吃得到蔬菜的清甜。',
+  'three-delights': '土豆绵软、茄子软糯，青椒的清香衬出三样蔬菜不同的口感。',
+  'garlic-eggplant': '茄肉软透，蒜香裹住了细嫩的茄子。',
+  'pepper-eggs': '鸡蛋软嫩，青椒断生后有轻轻的脆感，蛋香里透着椒香。',
+  'lotus-stir-fry': '薄藕片熟透而清脆，入口有莲藕自然的清甜。',
+  'corn-lotus-soup': '玉米的清甜融进汤里，莲藕煮软，汤味温润。',
+  'tomato-potato-soup': '番茄煮出酸甜，土豆软绵，汤汁带着淡淡的稠润。',
+  'carrot-corn-soup': '胡萝卜软甜，玉米鲜甜，淡金色的汤汁清爽柔和。',
 }
 
 /** 描述具体做法带来的口感，顺序不同也能做出一道熟菜。 */
@@ -420,6 +544,16 @@ function cookingFeedback(pot: CookingPot, recipe?: Recipe): string {
     notes.push(pot.stirCount <= 2
       ? '豆腐安静煎熟，外层带着淡淡的煎香。'
       : '豆腐翻得勤，口感更软嫩。')
+  }
+  else if (recipe && recipeFlavors[recipe.id]) {
+    notes.push(recipeFlavors[recipe.id])
+    if (recipe.id === 'garlic-eggplant') {
+      notes.push(pot.portions[0]?.id === 'garlic'
+        ? '蒜先下锅，香气先在油里散开。'
+        : '蒜后下锅，蒜味更清鲜。')
+    }
+    if ((pot.contents.soy ?? 0) > 0)
+      notes.push('生抽添了咸鲜和淡淡酱香。')
   }
   else {
     notes.push(pot.water > 0.15

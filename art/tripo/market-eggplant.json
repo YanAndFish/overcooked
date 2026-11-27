@@ -1,0 +1,13 @@
+{
+  "name": "market-eggplant",
+  "prompt": "带绿蒂的紫色细长茄子",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-market-20261127-market-eggplant-01",
+  "reference": "art/references/market-eggplant.png",
+  "referenceSha256": "ff8275a4cc6a31bb0ae17a452e4f281a425b65b780ca65fca3809e6e2deff519",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c5f-f98e-7a0f-88cd-ae131ec20754",
+  "modelId": "01a21c60-fc89-736d-9f0f-c358d172ea3e",
+  "texture": true,
+  "pbr": true
+}

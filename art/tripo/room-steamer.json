@@ -1,0 +1,13 @@
+{
+  "name": "room-steamer",
+  "prompt": "三层竹编蒸笼",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-steamer-01",
+  "reference": "art/references/room-steamer.png",
+  "referenceSha256": "c84a927906c1d46148768864d44315d7cfa2994036924345283c83dca0aadbfc",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c70-a162-71c6-ae01-f6132c28e0ee",
+  "modelId": "01a21c72-5fce-704d-a9d5-6eeeb6ec7bce",
+  "texture": true,
+  "pbr": true
+}

@@ -1,0 +1,13 @@
+{
+  "name": "market-lotus-root",
+  "prompt": "带真实通孔切面的莲藕段",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-market-20261127-market-lotus-root-01",
+  "reference": "art/references/market-lotus-root.png",
+  "referenceSha256": "a8119ba93099c2f69c203b8fd73d2fa9aace04d1dc8e67c45c372be2aafa6a4d",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c5f-f9a4-7380-9637-a4d13f215906",
+  "modelId": "01a21c61-669f-707f-8fab-366ecf54d0c9",
+  "texture": true,
+  "pbr": true
+}

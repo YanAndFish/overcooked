@@ -1,0 +1,13 @@
+{
+  "name": "room-herbs",
+  "prompt": "麻绳倒挂的鼠尾草",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-herbs-01",
+  "reference": "art/references/room-herbs.png",
+  "referenceSha256": "19e1d77cdccd314861a276ed6d9d2a782a61c11684c521baa461255233f5c2e4",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c77-ac27-7195-81f2-d162a8b2d43f",
+  "modelId": "01a21c78-a40c-799c-9ac2-bc49db24e144",
+  "texture": true,
+  "pbr": true
+}

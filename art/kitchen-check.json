@@ -1,9 +1,9 @@
 {
-  "glbBytes": 6240392,
-  "nodes": 109,
-  "meshes": 76,
-  "triangles": 171610,
-  "embeddedImages": 6,
+  "glbBytes": 5157732,
+  "nodes": 96,
+  "meshes": 63,
+  "triangles": 119158,
+  "embeddedImages": 8,
   "requiredNodesPresent": [
     "pot_wok",
     "pot_stockpot",
@@ -287,14 +287,14 @@
         0
       ],
       "boundsMin": [
-        -6.0,
-        -0.4,
-        -5.25
+        -12.0,
+        0.0,
+        -18.5
       ],
       "boundsMax": [
-        6.0,
-        5.6,
-        -0.35939
+        12.0,
+        3.22,
+        -0.675
       ]
     },
     "scene_worktop": {
@@ -310,7 +310,7 @@
       ],
       "boundsMax": [
         2.9,
-        1.093,
+        0.975,
         0.67204
       ]
     },
@@ -327,7 +327,7 @@
       ],
       "boundsMax": [
         0.99,
-        1.00407,
+        1.01243,
         0.595
       ]
     },
@@ -338,13 +338,13 @@
         0.565
       ],
       "boundsMin": [
-        -0.5818,
+        -0.56707,
         0.557,
         0.21793
       ],
       "boundsMax": [
-        -0.25671,
-        0.78966,
+        -0.26123,
+        0.77978,
         0.47919
       ]
     },
@@ -355,13 +355,13 @@
         0.565
       ],
       "boundsMin": [
-        0.26944,
+        0.26518,
         0.557,
         0.21793
       ],
       "boundsMax": [
         0.58877,
-        0.77731,
+        0.78568,
         0.47919
       ]
     },
@@ -441,11 +441,11 @@
   "printedLabelsAbsent": true,
   "sourceBlend": {
     "path": "art/window-wok-kitchen.blend",
-    "bytes": 1739956,
+    "bytes": 1563440,
     "actualOpen": "已通过",
     "blender": "5.2.1 LTS",
-    "objects": 1345,
-    "packedImages": 6,
+    "objects": 461,
+    "packedImages": 8,
     "editablePotChildren": {
       "pot_wok": 7,
       "pot_stockpot": 9

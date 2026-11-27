@@ -4,22 +4,41 @@ export type PotId = 'wok' | 'stockpot'
 /** 0 表示关火，1 到 3 分别表示小火、中火和大火。 */
 export type Heat = 0 | 1 | 2 | 3
 
+/** 菜市提供的六种蔬菜，顺序用于食材篮展示。 */
+export const marketFoodIds = [
+  'potato',
+  'carrot',
+  'bell-pepper',
+  'eggplant',
+  'lotus-root',
+  'corn',
+] as const
+
+/** 菜市蔬菜的编号。 */
+export type MarketFoodId = typeof marketFoodIds[number]
+
 /** 料碟和调味瓶使用的食材编号。 */
-export type IngredientId = 'tomato' | 'egg' | 'greens' | 'mushroom' | 'tofu' | 'garlic' | 'oil' | 'salt' | 'soy' | 'pepper' | 'water'
+export type IngredientId = 'tomato' | 'egg' | 'greens' | 'mushroom' | 'tofu' | 'garlic' | 'oil' | 'salt' | 'soy' | 'pepper' | 'water' | MarketFoodId
 
 /** 灶台、食谱和出锅记录共用的中文名称。 */
 export const ingredientNames: Record<IngredientId, string> = {
-  tomato: '番茄',
-  egg: '鸡蛋',
-  greens: '青菜',
-  mushroom: '香菇',
-  tofu: '豆腐',
-  garlic: '蒜',
-  oil: '食用油',
-  salt: '盐',
-  soy: '生抽',
-  pepper: '白胡椒',
-  water: '清水',
+  'tomato': '番茄',
+  'egg': '鸡蛋',
+  'greens': '青菜',
+  'mushroom': '香菇',
+  'tofu': '豆腐',
+  'garlic': '蒜',
+  'oil': '食用油',
+  'salt': '盐',
+  'soy': '生抽',
+  'pepper': '白胡椒',
+  'water': '清水',
+  'potato': '土豆',
+  'carrot': '胡萝卜',
+  'bell-pepper': '青椒',
+  'eggplant': '茄子',
+  'lotus-root': '莲藕',
+  'corn': '玉米',
 }
 
 /** 一口锅在画面中呈现的烹饪状态。 */

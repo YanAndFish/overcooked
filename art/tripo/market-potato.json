@@ -1,0 +1,13 @@
+{
+  "name": "market-potato",
+  "prompt": "单个带斑点的黄皮土豆",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-market-20261127-market-potato-01",
+  "reference": "art/references/market-potato.png",
+  "referenceSha256": "84f7aad52e3ce894c2f8d39ce1f459bb1e9ef688962895df2a839a32b89a973d",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c63-1c15-764e-aa1f-0638e1d52522",
+  "modelId": "01a21c64-8199-730c-a790-bc36d1663ef0",
+  "texture": true,
+  "pbr": true
+}

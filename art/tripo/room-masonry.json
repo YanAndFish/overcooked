@@ -1,0 +1,13 @@
+{
+  "name": "room-masonry",
+  "prompt": "有两个圆形锅口和两个拱形柴洞的独立石炉",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-masonry-01",
+  "reference": "art/references/room-masonry.png",
+  "referenceSha256": "a029f4a4abcb6b88cad35f1a657f195c52b708cb0f06a27a33d75c6e8b415e56",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c70-9d68-78da-a13f-797e1aeb3544",
+  "modelId": "01a21c72-05ad-7014-a1f2-6fe0fb04a7fa",
+  "texture": true,
+  "pbr": true
+}

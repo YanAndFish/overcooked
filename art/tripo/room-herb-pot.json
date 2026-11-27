@@ -1,0 +1,13 @@
+{
+  "name": "room-herb-pot",
+  "prompt": "陶盆里的窗边香草",
+  "version": "Nexus-v2.0-20260801",
+  "idempotencyKey": "window-wok-nexus-v2-room-herb-pot-01",
+  "reference": "art/references/room-herb-pot.png",
+  "referenceSha256": "ac496e2ffaee056fefd4b8a41ce7677ab232f4d2c8141f053ce35533d12d35a6",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c7f-24a9-780a-ad06-2506f6bd49d1",
+  "modelId": "01a21c80-17c0-75ad-b751-f7eed88312bc",
+  "texture": true,
+  "pbr": true
+}

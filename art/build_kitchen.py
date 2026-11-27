@@ -82,41 +82,16 @@ M = {
     'flower': mat('庭院白花', (0.66, 0.57, 0.33), 0.9),
 }
 
-# 旧木与砂岩使用打包图片，在浏览器中也能显示纹理。
-images = []
-for texture in ('aged-oak', 'sandstone'):
-    w, h = (256, 768) if texture == 'aged-oak' else (384, 384)
-    image = bpy.data.images.new(texture, width=w, height=h)
-    pixels = []
-    for j in range(h):
-        v = j / h
-        for i in range(w):
-            u = i / w
-            n = random.random() - 0.5
-            if texture == 'aged-oak':
-                bend = 0.018 * math.sin(v * 9) + 0.013 * math.sin(v * 22)
-                grain = math.sin((u + bend) * 220) * 0.026 + math.sin((u + bend) * 610) * 0.014
-                grain += math.sin(u * 32 + math.sin(v * 6)) * 0.034 + n * 0.024
-                for ku, kv in ((0.28, 0.24), (0.76, 0.74)):
-                    radius = math.sqrt(((u - ku) * 1.5) ** 2 + ((v - kv) * 0.30) ** 2)
-                    grain += math.sin(radius * 300) * 0.032 * math.exp(-radius * 13)
-                pixels.extend((0.43 + grain, 0.28 + grain * 0.68, 0.14 + grain * 0.35, 1))
-            else:
-                d = n * 0.065 + 0.029 * math.sin(u * 35 + math.sin(v * 27)) + 0.024 * math.sin(v * 57 + u * 18)
-                fleck = -0.075 if random.random() < 0.025 else 0
-                pixels.extend((0.57 + d + fleck, 0.51 + d * 0.85 + fleck, 0.42 + d * 0.65 + fleck, 1))
-    image.pixels = pixels
-    image.filepath_raw = str(TEX / (texture + '.png'))
-    image.file_format = 'PNG'
-    image.save()
-    target = M['wood' if texture == 'aged-oak' else 'stone']
-    shader = target.node_tree.nodes.get('Principled BSDF')
-    node = target.node_tree.nodes.new('ShaderNodeTexImage')
-    node.image = image
-    target.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color'])
+# 这四种图片各自只描述一块表面的颜色，窗洞和砖缝由实体模型形成。
+for key, surface in [('wood', 'timber'), ('stone', 'limestone'), ('wall', 'plaster'), ('brick', 'brick')]:
+    path = TEX / f'room-{surface}.jpg'
+    image = bpy.data.images.load(str(path), check_existing=True)
     image.pack()
-    image.filepath_raw = '//textures/' + texture + '.png'
-    images.append(image)
+    image.filepath = '//textures/' + path.name
+    target = M[key]
+    tex = target.node_tree.nodes.new('ShaderNodeTexImage')
+    tex.image = image
+    target.node_tree.links.new(tex.outputs['Color'], target.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
 
 
 # 以错开的浅凹点生成铁面锤痕，并单独保存粗糙度和法线。
@@ -167,7 +142,6 @@ for name, pixels in texture_pixels.items():
     image.pack()
     image.filepath_raw = '//textures/' + name + '.png'
     texture_images[name] = image
-    images.append(image)
 for key in ('iron', 'inside'):
     material = M[key]
     nodes = material.node_tree.nodes
@@ -208,7 +182,6 @@ image.file_format = 'PNG'
 image.save()
 image.pack()
 image.filepath_raw = '//textures/reddish-worn-handle.png'
-images.append(image)
 node = M['handle'].node_tree.nodes.new('ShaderNodeTexImage')
 node.image = image
 M['handle'].node_tree.links.new(
@@ -252,6 +225,16 @@ def box(name, location, size, material, bevel=0.01, parent=None):
     o = bpy.context.object
     o.scale = (size[0], size[2], size[1])
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if material in ('wood', 'stone', 'wall', 'brick'):
+        uv = o.data.uv_layers.active
+        lengths = (size[0], size[2], size[1])
+        u0, v0 = (random.random(), random.random())
+        for face in o.data.polygons:
+            normal_axis = max(range(3), key=lambda axis: abs(face.normal[axis]))
+            u, v = sorted((a for a in range(3) if a != normal_axis), key=lambda a: lengths[a], reverse=True)
+            for loop in face.loop_indices:
+                vertex = o.data.vertices[o.data.loops[loop].vertex_index].co
+                uv.data[loop].uv = (u0 + vertex[u] * 1.2, v0 + vertex[v] * 1.8)
     if bevel:
         b = o.modifiers.new('柔和边缘', 'BEVEL')
         b.width = bevel
@@ -349,35 +332,6 @@ def curve(name, points, radius, material, parent=None):
     return finish(o, name, material, parent)
 
 
-def leaf_mesh(name, center, length, width, angle, material, parent=None):
-    """创建有尖端、弯曲边缘和中脊的薄叶片。"""
-    vertices = []
-    faces = []
-    ca, sa = math.cos(angle), math.sin(angle)
-    for i in range(9):
-        f = i / 8
-        u = (f - 0.5) * length
-        half = math.sin(math.pi * f) ** 0.8 * width * 0.5
-        for lateral in (-1, 0, 1):
-            v = half * lateral
-            x = center[0] + u * ca - v * sa
-            y = center[1] + u * sa + v * ca
-            z = center[2] + (0.014 * math.sin(math.pi * f) if lateral == 0 else 0.002 * math.sin(f * 12))
-            vertices.append(co((x, y, z)))
-    for i in range(8):
-        for j in range(2):
-            a = i * 3 + j
-            faces.append((a, a + 3, a + 4, a + 1))
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    o = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(o)
-    finish(o, name, material, parent, True)
-    o.data.materials[0].use_backface_culling = False
-    return o
-
-
 def mesh_object(name, vertices, faces, material, parent=None, bevel=0):
     """创建带有平面 UV 的网格，用于石块、拱门和工具。"""
     data = bpy.data.meshes.new(name)
@@ -453,7 +407,7 @@ environment = group('scene_environment')
 worktop = group('scene_worktop')
 hearth = group('stove_hearth')
 environment['description'] = '灰泥、石墙、格窗、庭院、陶罐、草药与烛台'
-worktop['description'] = '旧木案台、亚麻布和石槽'
+worktop['description'] = '旧木案台与亚麻布'
 hearth['description'] = '石砌双炉膛、敞开拱门和锻铁锅架'
 
 # 用粗木板、榫接横梁和铁钉构成案台。
@@ -474,7 +428,7 @@ for x in (-2.60, 2.60):
     for y in (0.67, 0.80):
         sphere('案台锻铁钉', (x, y, 0.62), (0.012, 0.012, 0.004), 'castiron', worktop, 12)
 box('案台前横梁', (0, 0.46, 0.60), (5.8, 0.10, 0.10), 'wood', 0.018, worktop)
-box('后墙灰泥', (0, 1.07, -1.06), (6.3, 0.36, 0.18), 'wall', 0.02, environment)
+box('窗台下方整面灰泥墙', (0, 0.625, -1.06), (6.3, 1.25, 0.18), 'wall', 0.02, environment)
 box('窗上灰泥', (0, 2.95, -1.06), (6.3, 0.54, 0.18), 'wall', 0.02, environment)
 box('左侧石墙', (-2.6, 1.99, -1.06), (1.25, 1.55, 0.18), 'wall', 0.02, environment)
 box('右侧石墙', (2.35, 1.99, -1.06), (1.85, 1.55, 0.18), 'wall', 0.02, environment)
@@ -509,61 +463,12 @@ box('屋顶大横梁', (0, 2.86, -0.84), (6.2, 0.21, 0.23), 'wood', 0.025, envir
 for side in (-1, 1):
     brace = box('斜木梁', (side * 1.95, 2.57, -0.84), (0.19, 1.05, 0.20), 'wood', 0.018, environment)
     brace.rotation_euler[1] = side * math.radians(37)
-# 夕照庭院以多层树叶、篱笆和石径构成。
-box('傍晚天色', (0, 2.6, -5.2), (12, 6, 0.1), 'sky', 0, environment)
-box('庭院草地', (0, 0.40, -3.2), (10, 0.08, 4), 'distant', 0.01, environment)
+# 格窗之间留空，远处的梨树由庭院模型提供。
+box('庭院草地', (0, 0.40, -9.8), (24, 0.08, 17.4), 'distant', 0.01, environment)
 for x in (-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3):
     box('庭院木篱笆', (x, 1.10, -4.4), (0.045, 0.70, 0.04), 'wood', 0.008, environment)
 for y in (0.94, 1.20):
     box('篱笆横木', (0, y, -4.39), (6.3, 0.04, 0.04), 'wood', 0.006, environment)
-for tx, tz, top in [(-2.0, -3.6, 3.6), (1.7, -3.9, 3.4), (0.4, -4.7, 3.2)]:
-    branch = curve(
-        '庭院弯树干',
-        [(tx - 0.1, 0.4, tz), (tx, 1.6, tz), (tx + 0.16, 2.7, tz), (tx - 0.1, top, tz)],
-        0.052,
-        'tree',
-        environment,
-    )
-    for i, p in enumerate(branch.data.splines[0].bezier_points):
-        p.radius = 1 - i * 0.23
-    for j in range(10):
-        angle = j * 2.4
-        by = 1.35 + j * 0.22
-        ex = tx + math.cos(angle) * random.uniform(0.45, 1.1)
-        twig = curve(
-            '庭院分枝',
-            [(tx, by, tz), (tx + math.cos(angle) * 0.35, by + 0.17, tz), (ex, by + 0.35, tz - 0.1)],
-            0.009,
-            'tree',
-            environment,
-        )
-        for i, p in enumerate(twig.data.splines[0].bezier_points):
-            p.radius = 1 - i * 0.35
-        for k in range(17):
-            f = random.random()
-            x = tx + (ex - tx) * f + random.uniform(-0.15, 0.15)
-            y = by + 0.3 + random.uniform(-0.2, 0.25)
-            leaf_mesh(
-                '庭院错落树叶',
-                (x, y, tz + random.uniform(-0.18, 0.18)),
-                random.uniform(0.10, 0.22),
-                random.uniform(0.05, 0.10),
-                random.uniform(-3, 3),
-                random.choice(['outside1', 'outside2', 'outside3']),
-                environment,
-            )
-for i in range(150):
-    x = random.uniform(-3.7, 3.7)
-    y = random.uniform(0.8, 1.5)
-    leaf_mesh(
-        '庭院低灌木',
-        (x, y, random.uniform(-3.6, -3.0)),
-        0.18,
-        0.09,
-        random.uniform(-3, 3),
-        random.choice(['outside1', 'outside2', 'outside3']),
-        environment,
-    )
 for i in range(14):
     x = random.uniform(-1.5, 1.5)
     y = random.uniform(1.05, 1.5)
@@ -580,94 +485,7 @@ for i in range(14):
         )
 
 
-# 陶罐、草药束、窗台植物和蜂蜡烛台。
-def crock(name, pos, r=0.10, height=0.22, material='terracotta', parent=environment):
-    """创建开口粗陶罐。"""
-    x, y, z = pos
-    return lathe(
-        name,
-        pos,
-        [
-            (0, 0),
-            (r * 0.76, 0),
-            (r, 0.07),
-            (r * 0.96, height * 0.70),
-            (r * 0.65, height * 0.88),
-            (r * 0.70, height),
-            (r * 0.58, height),
-            (r * 0.56, height * 0.85),
-            (r * 0.82, 0.07),
-            (0, 0.025),
-        ],
-        material,
-        parent,
-        40,
-    )
-
-
-for pos, r, h, ma in [
-    ((-1.59, 1.31, -0.89), 0.14, 0.24, 'terracotta'),
-    ((1.98, 0.9, -0.78), 0.14, 0.28, 'white'),
-    ((2.61, 0.9, -0.70), 0.15, 0.29, 'terracotta'),
-    ((-2.34, 0.9, -0.78), 0.16, 0.31, 'terracotta'),
-]:
-    crock('粗陶储物罐', pos, r, h, ma)
-    if pos[0] > 1.9:
-        cyl('木罐盖', (pos[0], pos[1] + h + 0.012, pos[2]), r * 0.72, 0.024, 'wood', environment, 32)
-        sphere('罐盖钮', (pos[0], pos[1] + h + 0.042, pos[2]), (0.024, 0.022, 0.024), 'wood', environment, 12)
-for i in range(15):
-    a = i * 2.4
-    x = -1.59 + math.cos(a) * 0.15
-    z = -0.89 + math.sin(a) * 0.09
-    y = 1.73 + random.uniform(-0.05, 0.15)
-    rod('窗台香草茎', (-1.59, 1.54, -0.89), (x, y, z), 0.004, 'green', environment)
-    for f in (0.6, 0.85, 1):
-        leaf_mesh(
-            '窗台香草叶',
-            (-1.59 + (x + 1.59) * f, 1.54 + (y - 1.54) * f, z),
-            0.10,
-            0.044,
-            a,
-            'outside1',
-            environment,
-        )
 rod('干草药挂杆', (1.67, 2.28, -0.83), (2.75, 2.28, -0.83), 0.018, 'castiron', environment)
-for x in (1.87, 2.20, 2.54):
-    torus('草药麻绳结', (x, 2.19, -0.81), 0.020, 0.003, 'linen', environment)
-    for i in range(7):
-        bx = x + random.uniform(-0.075, 0.075)
-        by = 1.76 + random.uniform(-0.1, 0.1)
-        rod('干草药茎', (x, 2.18, -0.81), (bx, by, -0.79), 0.003, 'dryherb', environment)
-        for k in range(4):
-            leaf_mesh(
-                '垂挂草药叶',
-                (bx, by + k * 0.07, -0.78),
-                0.11,
-                0.045,
-                random.uniform(-2, 0),
-                'dryherb',
-                environment,
-            )
-for x, y in ((2.82, 1.83), (-2.65, 1.90)):
-    box('烛台墙面铁座', (x, y, -0.91), (0.075, 0.19, 0.04), 'castiron', 0.014, environment)
-    curve(
-        '烛台弯臂',
-        [(x, y - 0.04, -0.89), (x, y - 0.04, -0.63), (x, y + 0.03, -0.59)],
-        0.014,
-        'castiron',
-        environment,
-    )
-    cyl('烛台接蜡盘', (x, y + 0.04, -0.59), 0.065, 0.012, 'castiron', environment)
-    cyl('蜂蜡蜡烛', (x, y + 0.12, -0.59), 0.025, 0.16, 'wax', environment)
-    flame = sphere('蜡烛火焰', (x, y + 0.228, -0.59), (0.015, 0.037, 0.014), 'flameheart', environment, 16)
-# 左侧粗石槽没有现代水管。
-box('石槽槽底', (-2.09, 0.924, -0.34), (0.89, 0.045, 0.59), 'stone', 0.035, worktop)
-box('石槽暗色槽内', (-2.09, 0.952, -0.34), (0.71, 0.018, 0.42), 'dark', 0.035, worktop)
-for x in (-2.53, -1.65):
-    box('石槽侧壁', (x, 1.003, -0.34), (0.095, 0.18, 0.67), 'stone', 0.035, worktop)
-for z in (-0.64, -0.04):
-    box('石槽前后壁', (-2.09, 1.003, z), (0.92, 0.18, 0.095), 'stone', 0.035, worktop)
-
 # 石炉由独立石块和拱门构成，门洞直接通向有柴火的炉膛。
 box('石炉后墙', (0, 0.70, -0.49), (1.83, 0.40, 0.14), 'stone_dark', 0.018, hearth)
 box('炉膛暗底', (0, 0.54, 0.03), (1.83, 0.075, 1.04), 'stone_dark', 0.018, hearth)
@@ -713,21 +531,28 @@ perforated_cap('右侧开孔炉顶', 0.43, -0.13, 0.005, 0.935, -0.55, 0.57, 0.1
 for x in (-0.94, 0.94):
     box('石炉侧壁', (x, 0.71, 0.01), (0.10, 0.40, 1.12), 'stone', 0.022, hearth)
 for x, z, ident in [(-0.42, 0.02, 'wok'), (0.43, -0.13, 'stockpot')]:
-    # 锅架用三只短脚承托锅底，中央留出柴火热气通道。
+    # 外环沿炉孔咬住石沿，三根锻铁支脚由外环伸向锅底。
+    hole_x = -0.462 if ident == 'wok' else 0.461
+    lathe(
+        '嵌入石沿的窄锻铁圈', (hole_x, 0.925, 0.031),
+        [(0.263, -0.010), (0.288, -0.010), (0.288, 0.004),
+         (0.278, 0.009), (0.263, 0.005), (0.263, -0.010)],
+        'iron', hearth,
+    )
     for i in range(3):
         angle = i * math.tau / 3 + 0.45
         ca, sa = math.cos(angle), math.sin(angle)
-        r = 0.20 if ident == 'wok' else 0.22
-        top = 1.003 if ident == 'wok' else 0.960
+        r = 0.18 if ident == 'wok' else 0.19
+        top = 0.998 if ident == 'wok' else 0.961
         curve(
             '柴火炉锻铁承托脚',
             [
-                (x + ca * 0.275, 0.936, z + sa * 0.275),
-                (x + ca * 0.245, 0.951, z + sa * 0.245),
-                (x + ca * r, top - 0.007, z + sa * r),
+                (hole_x + ca * 0.293, 0.930, 0.031 + sa * 0.293),
+                (hole_x + ca * 0.263, 0.950, 0.031 + sa * 0.263),
+                (x + ca * r, top, z + sa * r),
             ],
-            0.012,
-            'castiron',
+            0.016,
+            'iron',
             hearth,
         )
     fire = group('stove_fire_' + ident, (x, 0.685, 0.565), hearth)
@@ -1320,7 +1145,7 @@ def optimize_for_export():
     bpy.ops.object.select_all(action='DESELECT')
 
 
-# 相机供源场景检查。实时页面可独立使用底图和锅具。
+# 预览相机从灶前取景，第二台相机供检查铲面与勺碗。
 scene = bpy.context.scene
 scene.world.color = (0.075, 0.055, 0.030)
 bpy.ops.object.camera_add(location=co((0, 1.58, 1.45)))
@@ -1370,7 +1195,8 @@ tool_camera.data.lens = 39
 tool_camera.rotation_euler = (
     (Vector(co((1.96, 0.94, 0.20))) - tool_camera.location).to_track_quat('-Z', 'Y').to_euler()
 )
-bpy.ops.wm.save_as_mainfile(filepath=str(ART / 'window-wok-kitchen.blend'))
+bpy.context.preferences.filepaths.save_version = 0
+bpy.ops.wm.save_as_mainfile(filepath=str(ART / 'window-wok-kitchen.blend'), compress=True)
 optimize_for_export()
 bpy.ops.export_scene.gltf(
     filepath=str(OUT / 'kitchen.glb'),

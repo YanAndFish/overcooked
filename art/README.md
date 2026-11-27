@@ -1,53 +1,33 @@
-# 《窗边小灶》中世纪柴火厨房
+# 编辑厨房模型
 
-场景依据定稿图中的石砌双炉膛、木格窗和旧木案台建立。厨房、锅具、工具、粗陶、草药、庭院和纹理均由本项目在 Blender 5.2.1 中原创生成。番茄、香菇、青菜的基础模型用于精细模型加载前的显示。
+游戏从 `public/models/kitchen.glb` 和 `public/models/hearth-interior.glb` 读取同一坐标系内的两个场景。打开 `art/window-wok-kitchen.blend` 可编辑锅具、厨具、案面、空窗框和火口。打开 `art/hearth-interior.blend` 可编辑石炉、墙体、横梁、柜架、陈设及庭院。二者使用 glTF Y 轴向上，窗户在 −Z 方向。
 
-`window-wok-kitchen.blend` 保留逐个对象和中文名称，木纹与石材图片已打包。`public/models/kitchen.glb` 按父对象和材质合并几何，携带全部纹理。纹理源图位于 `art/textures/`。
+## 重建房间
 
-## 重新生成与检查
-
-在项目根目录执行：
+安装 Blender 5.2，在项目根目录运行以下命令。`blender` 指向本机 Blender 可执行程序。
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python art/build_kitchen.py
+blender --background --factory-startup --python-exit-code 1 --python art/build_kitchen.py
+blender --background --factory-startup --python-exit-code 1 --python art/build_hearth_interior.py
 python3 art/check_kitchen.py --check-blend
+blender --background --factory-startup --python-exit-code 1 --python art/check_interior.py
 ```
 
-生成脚本输出 `kitchen-preview.png`。源场景中有“第一人称预览相机”和“厨具比例检查相机”，后者可以直接检查铁铲、汤勺和托盘。
+房间的厚墙、木梁、格窗、地砖和门板是 Blender 网格。木、石、灰泥与砖纹沿各个表面的 UV 铺设。`art/tripo/room-*.glb` 保存独立家具、植物和柴灶的原件。导出时多个果树或陶坛可以共用网格与纹理。石灶的两座炉膛与顶部锅孔在网格中各有深度，检查程序会从玩家所在一侧和灶顶分别投射射线。[房间检查结果](interior-check.json)
 
-## 可分别隐藏的组
+## 放置锅具与食材
 
-下列对象都在 GLB 的场景根节点下，互相独立：
+- 炒锅原点为 `(-0.42, 0.90, 0.02)`，锅沿高 1.122 米。汤锅原点为 `(0.43, 0.90, -0.13)`，锅沿高 1.163 米。备料台面高 0.90 米。
+- `stove_fire_wok` 与 `stove_fire_stockpot` 包含各自的柴木。运行时按各口锅的火力绘制火苗、火星和暖光。
+- `tool_spatula` 的铲面宽约 0.144 米，`tool_ladle` 的勺口直径约 0.154 米。精细版两把工具均来自 Tripo，原点在握柄末端。
+- 整料在料碟上呈现。下锅后会换成相应的刀工，例如土豆丝、滚刀块、藕片和玉米段。中心放在案面的食材、工具与锅口坐标可查阅布局文件。[布局](asset-layout.json) · [料碟与菜图](MARKET.md)
 
-- `scene_environment`：石墙、木格窗、横梁、傍晚庭院、草药、陶罐和烛台。
-- `scene_worktop`：旧木案台、亚麻布、石槽和备料砧板。
-- `stove_hearth`：石砌双炉膛、拱门、开孔炉顶、锻铁支脚和炉内柴火。
-- `pot_wok`、`pot_stockpot`：两口敞口黑铁锅。
-- `tool_spatula`、`tool_ladle`、`tool_tray`：宽面铁铲、凹面汤勺和工具盘。
-- `pick_<食材ID>`、`serve_plate`：可操作料碟、调味容器和盛菜盘。
+## 更新厨具和精细食材
 
-使用写实底图时，可以分别隐藏环境、案台和石炉，把锅、食材和工具叠到对应位置。炉内柴火位于 `stove_fire_wok` 和 `stove_fire_stockpot`，可单独隐藏或配合实时火焰显示。
+```sh
+blender --background --factory-startup --python-exit-code 1 --python art/prepare_ingredients.py -- mushroom tomato greens
+blender --background --factory-startup --python-exit-code 1 --python art/prepare_hearth_props.py
+blender --background --factory-startup --python-exit-code 1 --python art/check_hearth_props.py
+```
 
-## 坐标和尺寸
-
-导出模型使用 Y 轴向上，朝窗户的方向为 `-Z`。案台表面为 `y = 0.90`，石炉顶面为 `y = 0.933`。完整位置见 `asset-layout.json`。
-
-- 炒锅原点 `(-0.42, 0.90, 0.02)`，口沿高度 `1.122`，内部底面约 `0.970`。
-- 汤锅原点 `(0.43, 0.90, -0.13)`，口沿高度 `1.163`，内部底面约 `0.963`。
-- 两个炉门中心为 `(-0.42, 0.685, 0.565)` 和 `(0.43, 0.685, 0.565)`。拱门宽 `0.34`，设计高度 `0.31`。炉底上方实际可见的开口从 `y = 0.5775` 到 `0.855`，中心高度 `0.71625`。
-- 盛菜盘原点 `(1.24, 0.90, 0.30)`。番茄料碟中心 `x = 1.40`，香菇料碟中心 `x = -1.27`，避开石炉顶板。
-- 铁铲总长约 `0.54 m`，铲面宽 `0.144 m`。汤勺总长约 `0.57 m`，勺口直径 `0.154 m`。
-
-锅内为空，实时场景可以添加食材、汤面和蒸汽。锅具节点携带 `rim_y` 和 `bottom_y` 属性。
-
-## 精细模型替换
-
-各料碟使用 `pick_<食材ID>` 父对象，料盘为 `tray_<食材ID>`，基础食材位于 `food_<食材ID>` 下。替换时隐藏 `food_*`，保留料盘，把精模底面放到 `asset-layout.json` 中的 `foodBaseY`。
-
-油为圆腹塞口旧玻璃瓶，生抽为带弯把和小流口的陶壶。盐使用粗陶罐，胡椒使用带木盖和束圈的矮木罐。容器以形状区分，不使用印刷标签。
-
-铁锅的细微锤痕、包浆和粗糙度使用内嵌图片。锅唇使用磨亮铁材质。炒锅柄采用红棕旧木图片和轻微收腰的圆尾曲面。木握柄长约 `0.331 m`。
-
-工具精模加载成功后，分别隐藏 `tool_spatula` 或 `tool_ladle`。`tool_tray` 可以保留作尺寸参照。
-
-`art/tripo/` 中的精模和来源信息由主工程管理。实际 GLB 检查结果保存在 `kitchen-check.json`。`--check-blend` 会实际重新打开源场景，检查分组、打包纹理、可编辑锅具和工具检查相机。
+[独立参考图与工具实拍](references/README.md) · [厨具形状测量](tripo/hearth-check.json) · [主厨房节点检查](kitchen-check.json)

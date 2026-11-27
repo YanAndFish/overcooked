@@ -1,0 +1,13 @@
+{
+  "name": "room-cabinet",
+  "prompt": "实木榆木双扇柜",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-cabinet-01",
+  "reference": "art/references/room-cabinet.png",
+  "referenceSha256": "0f98392f658a643f9d42a73b83d207a67c4ae5b2f52ac3e0f4598712c5e98001",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c72-24a1-7be1-b3d8-3457d02f3944",
+  "modelId": "01a21c73-41e0-7381-a6b6-637b12c5f7ae",
+  "texture": true,
+  "pbr": true
+}

@@ -1,0 +1,13 @@
+{
+  "name": "market-corn",
+  "prompt": "露出金黄色颗粒的新鲜玉米棒",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-market-20261127-market-corn-01",
+  "reference": "art/references/market-corn.png",
+  "referenceSha256": "68d50a9281f743d2f0fb281de9fd7cf7a13cce6721797beb74cb35bf1f118685",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c5f-fb64-7888-a8ad-2c7e502ef690",
+  "modelId": "01a21c63-0245-7058-971d-334e84fc25d0",
+  "texture": true,
+  "pbr": true
+}

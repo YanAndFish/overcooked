@@ -1,0 +1,13 @@
+{
+  "name": "room-storage-jar",
+  "prompt": "琥珀色带盖腌菜陶坛",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-storage-jar-01",
+  "reference": "art/references/room-storage-jar.png",
+  "referenceSha256": "dbb7ab43809cecb0da9b0e07ff092d0ab099c6e72d93eecbdfece6a542fb535d",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c6c-62cc-7464-8adc-06ec01d72783",
+  "modelId": "01a21c6d-f451-7526-9d0a-4a4ca7c938af",
+  "texture": true,
+  "pbr": true
+}

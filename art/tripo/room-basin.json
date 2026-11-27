@@ -1,0 +1,13 @@
+{
+  "name": "room-basin",
+  "prompt": "有凹槽的手凿石水槽",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-basin-01",
+  "reference": "art/references/room-basin.png",
+  "referenceSha256": "c620c32c357867ff64a71a1fff561f7669aeb0903ac07e8d98c196670c8152ae",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c70-a3c3-7c86-8464-30298fdea33e",
+  "modelId": "01a21c71-f25d-773e-81f0-1b25918e3764",
+  "texture": true,
+  "pbr": true
+}

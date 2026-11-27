@@ -1,0 +1,13 @@
+{
+  "name": "room-mortar",
+  "prompt": "凹入的石臼和靠在内壁的石杵",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-room-20261127-room-mortar-01",
+  "reference": "art/references/room-mortar.png",
+  "referenceSha256": "a7293f6e09923d9fff36ddc476f3ef615ec55c97b77d654f6c6a7b979cd20404",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c75-da9e-70e5-9ba4-d03b3f145d0b",
+  "modelId": "01a21c77-82fa-775b-8c78-a6d07155ecc0",
+  "texture": true,
+  "pbr": true
+}

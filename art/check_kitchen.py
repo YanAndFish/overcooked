@@ -2,6 +2,8 @@
 
 import json
 import math
+import os
+import shutil
 import struct
 import sys
 import subprocess
@@ -191,7 +193,7 @@ print('KITCHEN_SOURCE_CHECK '+json.dumps(result,ensure_ascii=False),flush=True)
 """
     result = subprocess.run(
         [
-            '/Applications/Blender.app/Contents/MacOS/Blender',
+            os.environ.get('BLENDER') or shutil.which('blender') or '/Applications/Blender.app/Contents/MacOS/Blender',
             '--background',
             '--factory-startup',
             str(ROOT / 'art/window-wok-kitchen.blend'),

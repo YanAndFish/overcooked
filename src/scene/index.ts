@@ -1,12 +1,15 @@
-import type { DishResult, IngredientId, KitchenView, PotId, PotView } from '../shared'
+import type { DishResult, IngredientId, KitchenView, MarketFoodId, PotId, PotView } from '../shared'
 import type { DishGraphics } from './dish'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BACKDROP_CROP, KitchenBackdrop } from './backdrop'
+import { marketFoodIds } from '../shared'
+import { constrainLook, frameKitchenCamera, LOOK_LIMITS, lookSensitivity, renderPixelRatio } from './camera'
 import { createDishGraphics, setDishScorch } from './dish'
+import { createFlameGeometry } from './fire'
+import { createMarketCut, createMarketWhole, isMarketFood } from './market'
 import { ageCookware, ripenTomato } from './materials'
+import { createRoomSurround } from './surround'
 import { createFallbackTool, placeCookingTool } from './tools'
 
 /** 三维厨房向游戏层发送的操作。 */
@@ -33,12 +36,18 @@ export interface KitchenScene {
   useToolModel: (id: PotId, url: string) => Promise<void>
   /** 用真实成品模型呈现熟透的对应菜品，火候和份量来自锅内状态。 */
   useDishModel: (id: 'tomato-eggs' | 'mushroom-tofu-soup', url: string) => Promise<void>
+  /** 接入与厨房坐标一致的房间补充模型。 */
+  useInteriorModel: (url: string) => Promise<void>
+  /** 平滑回到正前方的双锅位置，并停止正在进行的环顾。 */
+  resetLook: () => void
   /** 解除事件监听，并释放场景使用的显卡资源。 */
   dispose: () => void
 }
 
 /** 每口锅的位置与可见内容。 */
 interface PotGraphics {
+  /** 这组画面对应的锅。 */
+  id: PotId
   /** 锅内食材与动作的共同父节点。 */
   root: THREE.Group
   /** 固定放在锅内的食材。 */
@@ -59,6 +68,10 @@ interface PotGraphics {
   bubbles: THREE.Mesh[]
   /** 锅下的火苗。 */
   flames: THREE.Mesh[]
+  /** 炉膛里随热气上升的火星。 */
+  sparks: THREE.Mesh[]
+  /** 火舌扎进木柴处的世界高度。 */
+  fireBaseY: number
   /** 火苗照亮锅底的灯。 */
   firelight: THREE.PointLight
   /** 选中锅具时出现的细亮圈。 */
@@ -81,6 +94,14 @@ interface PotGraphics {
   foodHeight: number
 }
 
+/** 鼠标当前指向的可交互目标。 */
+interface KitchenTarget {
+  /** 命中的锅，未指向锅时省略。 */
+  pot?: PotId
+  /** 命中的食材，未指向食材时省略。 */
+  ingredient?: IngredientId
+}
+
 /** 正在落入锅里的单份食材。 */
 interface FallingFood {
   /** 包含这一份食材的父节点。 */
@@ -97,16 +118,6 @@ interface FallingFood {
   pot: PotId
 }
 
-/** 可以合并绘制的一组静态家具。 */
-interface FurnitureBatch {
-  /** 已转换到厨房坐标的几何体副本。 */
-  geometry: THREE.BufferGeometry[]
-  /** 合并成功后隐藏的模型。 */
-  sources: THREE.Mesh[]
-  /** 这一组家具共用的材质。 */
-  material: THREE.Material
-}
-
 const POT_IDS: PotId[] = ['wok', 'stockpot']
 const INGREDIENT_IDS: IngredientId[] = [
   'tomato',
@@ -120,6 +131,7 @@ const INGREDIENT_IDS: IngredientId[] = [
   'soy',
   'pepper',
   'water',
+  ...marketFoodIds,
 ]
 const SOLID_IDS: IngredientId[] = [
   'tomato',
@@ -128,10 +140,18 @@ const SOLID_IDS: IngredientId[] = [
   'mushroom',
   'tofu',
   'garlic',
+  ...marketFoodIds,
 ]
 const TAU = Math.PI * 2
 const COOKED_COLOR = new THREE.Color('#a5753c')
 const BURNT_COLOR = new THREE.Color('#30251d')
+
+/** 青椒土豆丝使用细丝，其余土豆做法使用块状切片。 */
+function potatoCutStyle(pot: PotId, contents: Partial<Record<IngredientId, number>>): 'chunk' | undefined {
+  const fine = pot === 'wok' && (contents['bell-pepper'] ?? 0) > 0
+    && SOLID_IDS.every(id => id === 'potato' || id === 'bell-pepper' || id === 'garlic' || !(contents[id] ?? 0))
+  return fine ? undefined : 'chunk'
+}
 
 /** 创建与种子对应的固定随机序列，让食材摆放在重新渲染后保持稳定。 */
 function randomSequence(seed: number): () => number {
@@ -157,50 +177,6 @@ function enableShadows(object: THREE.Object3D): void {
   })
 }
 
-/** 合并同材质的静态家具，减少手机每帧需要绘制的模型数量。 */
-function combineFurniture(kitchen: THREE.Object3D): void {
-  kitchen.updateWorldMatrix(true, true)
-  const inverse = kitchen.matrixWorld.clone().invert()
-  const batches = new Map<string, FurnitureBatch>()
-  kitchen.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || Array.isArray(object.material))
-      return
-    let parent: THREE.Object3D | null = object
-    while (parent && parent !== kitchen) {
-      if (/^(?:pick_|pot_|serve_plate)/.test(parent.name))
-        return
-      parent = parent.parent
-    }
-    const sourceGeometry = object.geometry as THREE.BufferGeometry
-    const attributes = Object.entries(sourceGeometry.attributes).map(([name, attribute]) => `${name}:${attribute.itemSize}`).sort().join(',')
-    const key = `${object.material.uuid}:${Boolean(sourceGeometry.index)}:${attributes}`
-    const batch: FurnitureBatch = batches.get(key) ?? { geometry: [], sources: [], material: object.material }
-    const geometry = sourceGeometry.clone()
-    geometry.applyMatrix4(inverse.clone().multiply(object.matrixWorld))
-    batch.geometry.push(geometry)
-    batch.sources.push(object)
-    batches.set(key, batch)
-  })
-  for (const batch of batches.values()) {
-    if (batch.geometry.length < 2) {
-      batch.geometry.forEach(geometry => geometry.dispose())
-      continue
-    }
-    const geometry = mergeGeometries(batch.geometry)
-    batch.geometry.forEach(part => part.dispose())
-    if (!geometry)
-      continue
-    const furniture = new THREE.Mesh(geometry, batch.material)
-    furniture.name = '合并的静态家具'
-    furniture.castShadow = true
-    furniture.receiveShadow = true
-    kitchen.add(furniture)
-    batch.sources.forEach((source) => {
-      source.visible = false
-    })
-  }
-}
-
 /** 释放一个临时模型使用的几何体和材质。 */
 function releaseObject(object: THREE.Object3D): void {
   object.traverse((child) => {
@@ -224,7 +200,9 @@ function releaseObject(object: THREE.Object3D): void {
 }
 
 /** 创建一块可辨认的食材，原点位于食材中心。 */
-function createFood(id: IngredientId, variant = 0): THREE.Group {
+function createFood(id: IngredientId, variant = 0, sources?: ReadonlyMap<MarketFoodId, THREE.Object3D>, style?: 'chunk'): THREE.Group {
+  if (isMarketFood(id))
+    return createMarketCut(id, sources?.get(id), variant, style)
   const group = new THREE.Group()
   const mesh = (geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, roughness = 0.52) => {
     const part = new THREE.Mesh(geometry, foodMaterial(color, roughness))
@@ -422,29 +400,40 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     bubbles.push(bubble)
   }
   const flames: THREE.Mesh[] = []
+  const flameGeometry = createFlameGeometry()
   for (let i = 0; i < 14; i++) {
     const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.019, 0.082, 7, 1, true),
+      flameGeometry,
       new THREE.MeshBasicMaterial({
-        color: i % 3
-          ? '#f7a035'
-          : '#ffd578',
+        vertexColors: true,
+        blending: THREE.NormalBlending,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.68,
         depthWrite: false,
         side: THREE.DoubleSide,
+        toneMapped: false,
       }),
     )
-    flame.position.set((id === 'wok'
-      ? 0.03
-      : -0.09) + Math.sin(i * 2.4) * 0.09, -0.12, 0.48 - position.z + Math.cos(i * 2.4) * 0.025)
-    flame.scale.set(0.65, 2.2, 0.5)
+    flame.position.set(Math.sin(i * 2.4) * 0.105, -0.28, 0.455 - position.z + Math.cos(i * 2.4) * 0.025)
+    flame.scale.set(0.023, 0.14, 0.023)
+    flame.rotation.y = i * 2.4
     root.add(flame)
     flames.push(flame)
   }
-  const firelight = new THREE.PointLight('#ffb451', 0, 0.85, 2)
-  firelight.position.set(0, -0.12, 0.49 - position.z)
+  const firelight = new THREE.PointLight('#ff8c35', 0, 0.85, 2)
+  firelight.position.set(0, -0.21, 0.43 - position.z)
   root.add(firelight)
+  const sparks: THREE.Mesh[] = []
+  for (let i = 0; i < 6; i++) {
+    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 5, 4), new THREE.MeshBasicMaterial({
+      color: '#ffc66a',
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }))
+    root.add(spark)
+    sparks.push(spark)
+  }
   const selection = new THREE.Mesh(
     new THREE.TorusGeometry(id === 'wok'
       ? 0.305
@@ -481,6 +470,7 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     wisps.push({ sprite, phase: i / 22, offset: i * 2.399 })
   }
   return {
+    id,
     root,
     food,
     colors: new Map(),
@@ -491,6 +481,8 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     liquid,
     bubbles,
     flames,
+    sparks,
+    fireBaseY: 0.62,
     firelight,
     selection,
     paddle,
@@ -505,20 +497,23 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
 }
 
 /** 根据锅内食材重新摆放可见食物。 */
-function rebuildFood(pot: PotGraphics, contents: PotView['contents']): void {
+function rebuildFood(pot: PotGraphics, contents: PotView['contents'], sources: ReadonlyMap<MarketFoodId, THREE.Object3D>): void {
   pot.food.children.forEach(releaseObject)
   pot.food.clear()
   pot.colors.clear()
   const random = randomSequence(427)
+  const style = potatoCutStyle(pot.id, contents)
   for (const id of SOLID_IDS) {
     const amount = contents[id] ?? 0
-    const count = Math.min(22, Math.round(amount * (id === 'garlic'
-      ? 5
-      : id === 'egg'
-        ? 13
-        : 9)))
+    const count = id === 'potato' && !style
+      ? Math.min(36, Math.round(amount * 26))
+      : Math.min(22, Math.round(amount * (id === 'garlic'
+          ? 5
+          : id === 'egg'
+            ? 13
+            : 9)))
     for (let i = 0; i < count; i++) {
-      const item = createFood(id, i)
+      const item = createFood(id, i, sources, style)
       const angle = random() * TAU
       const distance = Math.sqrt(random()) * pot.radius * 0.82
       const mound = pot.radius > 0.2
@@ -627,7 +622,7 @@ function createFallbackKitchen(scene: THREE.Scene): THREE.Group {
   }
   const tray = addBox(0.82, 0.035, 0.42, wood, -1.35, 0.923, 0.3)
   tray.rotation.y = 0.035
-  SOLID_IDS.forEach((id, index) => {
+  SOLID_IDS.filter(id => !isMarketFood(id)).forEach((id, index) => {
     const ingredient = new THREE.Group()
     ingredient.name = `pick_${id}`
     ingredient.position.set(-1.65 + (index % 3) * 0.28, 0.965, 0.12 + Math.floor(index / 3) * 0.27)
@@ -683,7 +678,11 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     alpha: false,
     powerPreference: 'high-performance',
   })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8))
+  const touchDevice = window.matchMedia('(pointer: coarse)').matches
+  let renderQuality = 1
+  let slowSeconds = 0
+  let fastSeconds = 0
+  renderer.setPixelRatio(renderPixelRatio(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, touchDevice))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.02
@@ -691,8 +690,10 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   renderer.shadowMap.type = THREE.PCFShadowMap
   canvas.style.touchAction = 'none'
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#e9e1d1')
-  scene.fog = new THREE.Fog('#e9e1d1', 7, 20)
+  const surround = createRoomSurround()
+  scene.add(surround)
+  scene.background = new THREE.Color('#cbdeda')
+  scene.fog = new THREE.Fog('#d2dfda', 7, 20)
   const reflectionRoom = new RoomEnvironment()
   const reflectionGenerator = new THREE.PMREMGenerator(renderer)
   const reflection = reflectionGenerator.fromScene(reflectionRoom, 0.045)
@@ -709,7 +710,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   sunlight.position.set(-2.6, 4.8, -1.5)
   sunlight.target.position.set(0, 0.7, -0.15)
   sunlight.castShadow = true
-  sunlight.shadow.mapSize.set(2048, 2048)
+  sunlight.shadow.mapSize.set(touchDevice ? 1024 : 2048, touchDevice ? 1024 : 2048)
   sunlight.shadow.camera.left = -3.2
   sunlight.shadow.camera.right = 3.2
   sunlight.shadow.camera.top = 3.2
@@ -726,171 +727,150 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   const windowLight = new THREE.PointLight('#ffe9bc', 2.4, 5, 2)
   windowLight.position.set(-1.6, 2.3, -0.65)
   scene.add(windowLight)
-
   let kitchen: THREE.Object3D
   try {
     const gltf = await new GLTFLoader().loadAsync('/models/kitchen.glb')
     kitchen = gltf.scene
     enableShadows(kitchen)
     scene.add(kitchen)
-    combineFurniture(kitchen)
   }
   catch {
     kitchen = createFallbackKitchen(scene)
   }
   ageCookware(kitchen)
-  let backdrop: KitchenBackdrop | null = null
-  try {
-    const texture = await new THREE.TextureLoader().loadAsync('/scene/hearth-room.webp')
-    backdrop = new KitchenBackdrop(texture)
-    scene.add(backdrop.mesh)
-    kitchen.traverse((object) => {
+  kitchen.traverse((object) => {
+    if (object.name.includes('炉火外焰') || object.name.includes('金色火心'))
+      object.visible = false
+    if (object instanceof THREE.Mesh && object.name.includes('暗红炭火')) {
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material]
+      materials.forEach((material) => {
+        if (material instanceof THREE.MeshStandardMaterial)
+          material.emissiveIntensity = 0.28
+      })
+    }
+  })
+  const marketSources = new Map<MarketFoodId, THREE.Object3D>()
+  const retiredMarketSources: THREE.Object3D[] = []
+  let interiorRoot: THREE.Group | null = null
+  const placements: Partial<Record<IngredientId, [number, number, number]>> = {
+    egg: [-1.46, 0.904, -0.4],
+    mushroom: [-1.08, 0.904, -0.63],
+    tomato: [1.26, 0.944, -0.32],
+    greens: [1.78, 0.904, -0.28],
+    salt: [1.38, 0.904, -0.98],
+    water: [-1.8, 0.904, -0.92],
+    oil: [2.18, 0.904, -0.98],
+    soy: [1.98, 0.904, -1.04],
+  }
+  for (const [id, position] of Object.entries(placements)) {
+    const item = kitchen.getObjectByName(`pick_${id}`)
+    if (item)
+      item.position.set(...position)
+  }
+  for (const id of ['egg', 'mushroom'])
+    kitchen.getObjectByName(`pick_${id}`)?.scale.setScalar(0.8)
+  for (const name of [
+    'pick_tofu',
+    'pick_garlic',
+    'pick_pepper',
+    'tool_tray',
+    'tool_spatula',
+    'tool_ladle',
+  ]) {
+    const object = kitchen.getObjectByName(name)
+    if (object)
+      object.visible = false
+  }
+  kitchen.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || !object.name.startsWith('tray_'))
+      return
+    const sources = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
+    const materials = sources.map((source) => {
+      const material = source.clone() as THREE.MeshStandardMaterial
+      material.color.set('#dcc5a1')
+      material.roughness = 0.63
+      material.metalness = 0
+      return material
+    })
+    object.material = Array.isArray(object.material)
+      ? materials
+      : materials[0]
+    if (object.name === 'tray_tomato' || object.name === 'tray_greens') {
+      object.geometry.computeBoundingBox()
+      const center = object.geometry.boundingBox!.getCenter(new THREE.Vector3())
+      object.updateMatrix()
+      const before = center.clone().applyMatrix4(object.matrix)
+      object.scale.multiplyScalar(0.84)
+      object.updateMatrix()
+      object.position.add(before.sub(center.applyMatrix4(object.matrix)))
+    }
+  })
+  for (const id of ['oil', 'soy']) {
+    kitchen.getObjectByName(`pick_${id}`)?.traverse((object) => {
       if (!(object instanceof THREE.Mesh))
         return
-      let ancestor: THREE.Object3D | null = object
-      while (ancestor && ancestor !== kitchen) {
-        if (/^(?:pick_|pot_|serve_plate|tool_)/.test(ancestor.name))
-          return
-        ancestor = ancestor.parent
-      }
-      object.visible = false
-    })
-    const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2), new THREE.ShadowMaterial({ opacity: 0.36, depthWrite: false }))
-    contactShadow.rotation.x = -Math.PI / 2
-    contactShadow.position.set(0, 0.904, -0.15)
-    contactShadow.receiveShadow = true
-    contactShadow.renderOrder = -5
-    scene.add(contactShadow)
-    const stoveShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.02), new THREE.ShadowMaterial({ opacity: 0.48, depthWrite: false }))
-    stoveShadow.rotation.x = -Math.PI / 2
-    stoveShadow.position.set(0, 0.95, 0.05)
-    stoveShadow.receiveShadow = true
-    stoveShadow.renderOrder = -4
-    scene.add(stoveShadow)
-    const placements: Partial<Record<IngredientId, [number, number, number]>> = {
-      egg: [-1.46, 0.904, -0.4],
-      mushroom: [-1.08, 0.904, -0.63],
-      tomato: [1.26, 0.944, -0.32],
-      greens: [1.78, 0.904, -0.28],
-      salt: [1.38, 0.904, -0.98],
-      water: [-1.8, 0.904, -0.92],
-      oil: [2.18, 0.904, -0.98],
-      soy: [1.98, 0.904, -1.04],
-    }
-    for (const [id, position] of Object.entries(placements)) {
-      const item = kitchen.getObjectByName(`pick_${id}`)
-      if (item)
-        item.position.set(...position)
-    }
-    for (const id of ['egg', 'mushroom'])
-      kitchen.getObjectByName(`pick_${id}`)?.scale.setScalar(0.8)
-    for (const name of [
-      'pick_tofu',
-      'pick_garlic',
-      'pick_pepper',
-      'tool_tray',
-      'tool_spatula',
-      'tool_ladle',
-    ]) {
-      const object = kitchen.getObjectByName(name)
-      if (object)
+      if (object.name.includes('标签')) {
         object.visible = false
-    }
-    kitchen.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || !object.name.startsWith('tray_'))
         return
+      }
       const sources = Array.isArray(object.material)
         ? object.material
         : [object.material]
       const materials = sources.map((source) => {
         const material = source.clone() as THREE.MeshStandardMaterial
-        material.color.set('#dcc5a1')
-        material.roughness = 0.63
+        material.color.set(id === 'oil'
+          ? '#76502a'
+          : '#492c1d')
+        material.roughness = 0.5
         material.metalness = 0
         return material
       })
       object.material = Array.isArray(object.material)
         ? materials
         : materials[0]
-      if (object.name === 'tray_tomato' || object.name === 'tray_greens') {
-        object.geometry.computeBoundingBox()
-        const center = object.geometry.boundingBox!.getCenter(new THREE.Vector3())
-        object.updateMatrix()
-        const before = center.clone().applyMatrix4(object.matrix)
-        object.scale.multiplyScalar(0.84)
-        object.updateMatrix()
-        object.position.add(before.sub(center.applyMatrix4(object.matrix)))
-      }
     })
-    for (const id of ['oil', 'soy']) {
-      kitchen.getObjectByName(`pick_${id}`)?.traverse((object) => {
-        if (!(object instanceof THREE.Mesh))
-          return
-        if (object.name.includes('标签')) {
-          object.visible = false
-          return
-        }
-        const sources = Array.isArray(object.material)
-          ? object.material
-          : [object.material]
-        const materials = sources.map((source) => {
-          const material = source.clone() as THREE.MeshStandardMaterial
-          material.color.set(id === 'oil'
-            ? '#76502a'
-            : '#492c1d')
-          material.roughness = 0.5
-          material.metalness = 0
-          return material
-        })
-        object.material = Array.isArray(object.material)
-          ? materials
-          : materials[0]
-      })
-    }
   }
-  catch {
-    // 环境图片暂不可用时，厨房模型提供完整的墙面和工作台。
-  }
+
   const steamTexture = createSteamTexture()
   const pots: Record<PotId, PotGraphics> = {
     wok: createPotGraphics('wok', scene, steamTexture),
     stockpot: createPotGraphics('stockpot', scene, steamTexture),
-  }
-  const hearthFire: Record<PotId, THREE.Sprite[]> = { wok: [], stockpot: [] }
-  let fireTexture: THREE.Texture | null = null
-  try {
-    fireTexture = await new THREE.TextureLoader().loadAsync('/scene/hearth-flame.webp')
-    fireTexture.colorSpace = THREE.SRGBColorSpace
-    for (const id of POT_IDS) {
-      for (let layer = 0; layer < 2; layer++) {
-        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: fireTexture,
-          color: '#ffffff',
-          transparent: true,
-          opacity: layer ? 0.38 : 0.95,
-          depthWrite: false,
-          toneMapped: false,
-          blending: THREE.AdditiveBlending,
-        }))
-        flame.position.set(id === 'wok'
-          ? 0.03
-          : -0.09, -0.04, 0.48 - pots[id].position.z + layer * 0.005)
-        flame.userData.baseY = flame.position.y
-        flame.userData.baseX = flame.position.x
-        flame.renderOrder = 3
-        pots[id].root.add(flame)
-        hearthFire[id].push(flame)
-      }
-    }
-  }
-  catch {
-    // 火焰图片暂不可用时，炉门内的几何火舌随火力摇动。
   }
   for (const id of POT_IDS) {
     const model = kitchen.getObjectByName(`pot_${id}`)
     const rim = Number(model?.userData.rim_y)
     if (Number.isFinite(rim))
       pots[id].selection.position.y = rim - pots[id].position.y + 0.003
+  }
+  for (const [index, id] of marketFoodIds.entries()) {
+    const pick = new THREE.Group()
+    pick.name = `pick_${id}`
+    pick.position.set(index < 3
+      ? -2.75 + index * 0.46
+      : 1.78 + (index - 3) * 0.46, 0.906, 0.34)
+    const dishProfile = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.11, 0),
+      new THREE.Vector2(0.15, 0.017),
+      new THREE.Vector2(0.151, 0.024),
+      new THREE.Vector2(0.137, 0.027),
+      new THREE.Vector2(0.1, 0.012),
+      new THREE.Vector2(0, 0.012),
+    ]
+    const dish = new THREE.Mesh(new THREE.LatheGeometry(dishProfile, 30), new THREE.MeshStandardMaterial({ color: '#d6bc90', roughness: 0.64 }))
+    dish.name = `tray_${id}`
+    pick.add(dish)
+    const food = new THREE.Group()
+    food.name = `food_${id}`
+    food.position.y = 0.015
+    food.add(createMarketWhole(id))
+    pick.add(food)
+    enableShadows(pick)
+    kitchen.add(pick)
   }
   const hitTargets: THREE.Object3D[] = []
   const ingredientAnchors = new Map<IngredientId, THREE.Vector3>()
@@ -932,8 +912,6 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   scene.add(heldMarker)
   const serving = new THREE.Group()
   const servingAnchor = kitchen.getObjectByName('serve_plate')
-  if (servingAnchor && backdrop)
-    servingAnchor.position.x = 1.12
   if (servingAnchor)
     servingAnchor.visible = false
   serving.position.copy(servingAnchor
@@ -948,8 +926,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   let signatureInPot: DishGraphics | null = null
   let soupSource: THREE.Group | null = null
   let soupInPot: DishGraphics | null = null
-  const yawLimit = backdrop ? 0.025 : 0.65
-  const pitchLimit = backdrop ? 0.02 : 0.29
+  const yawLimit = LOOK_LIMITS.yaw
   const holdingRig = new THREE.Group()
   const holdingDish = new THREE.Group()
   holdingRig.add(holdingDish)
@@ -1013,7 +990,13 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     holdingFood = content
     holdingDish.add(content)
     const template = precisionModels.get(id)
-    if (template && SOLID_IDS.includes(id)) {
+    if (isMarketFood(id)) {
+      const whole = createMarketWhole(id, marketSources.get(id))
+      whole.scale.multiplyScalar(0.82)
+      whole.position.y = 0.015
+      content.add(whole)
+    }
+    else if (template && SOLID_IDS.includes(id)) {
       const food = new THREE.Group()
       const replica = template.clone(true)
       replica.position.set(0, 0, 0)
@@ -1062,38 +1045,82 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     needsRender = true
   }
 
+  let hoverTarget: KitchenTarget | null = null
+  let pointerKind = touchDevice ? 'touch' : 'mouse'
+  let mousePresent = false
+  const mousePosition = new THREE.Vector2()
+
+  /** 将命中目标交给原生鼠标样式，触摸时清除鼠标状态。 */
+  function paintCursor(carried: IngredientId | null | undefined = lastHeld): void {
+    if (pointerKind === 'touch') {
+      if (canvas.dataset.cursor)
+        delete canvas.dataset.cursor
+      return
+    }
+    canvas.dataset.cursor = drag
+      ? 'drag'
+      : hoverTarget?.ingredient
+        ? 'pick'
+        : hoverTarget?.pot
+          ? carried ? 'pour' : 'pot'
+          : 'look'
+  }
+
+  let viewportWidth = 0
+  let viewportHeight = 0
+
+  /** 解除捕获并停止丢失触点留下的转头动作。 */
+  function cancelDrag(): void {
+    const previous = drag
+    drag = null
+    if (previous) {
+      targetYaw = yaw
+      targetPitch = pitchOffset
+      if (canvas.hasPointerCapture(previous.id))
+        canvas.releasePointerCapture(previous.id)
+    }
+    paintCursor()
+  }
+
+  /** 平滑回中，取消盛盘时的临时观察方向。 */
+  const resetLook = () => {
+    cancelDrag()
+    targetYaw = 0
+    targetPitch = 0
+    servingLook = 0
+    needsRender = true
+  }
+
+  /** 更新画布分辨率，界面文字和 SVG 不受这个比例影响。 */
+  const refreshPixelRatio = () => {
+    const ratio = renderPixelRatio(viewportWidth, viewportHeight, window.devicePixelRatio, touchDevice, renderQuality)
+    if (Math.abs(renderer.getPixelRatio() - ratio) > 0.01)
+      renderer.setPixelRatio(ratio)
+    canvas.dataset.renderDpr = ratio.toFixed(2)
+  }
+
   /** 更新画布大小，并在竖屏时扩大可见灶台的范围。 */
   const resize = () => {
     needsRender = true
     const width = Math.max(1, canvas.clientWidth)
     const height = Math.max(1, canvas.clientHeight)
-    const aspect = width / height
-    camera.aspect = aspect
-    const verticalFromHorizontal = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(54) / 2) / aspect))
-    const environmentFov = aspect > 1672 / 941
-      ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(32)) * (1672 / 941) / aspect))
-      : 64
-    camera.fov = backdrop && aspect >= 0.8
-      ? environmentFov
-      : THREE.MathUtils.clamp(verticalFromHorizontal, backdrop ? 64 : 52, 97)
-    if (backdrop)
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * BACKDROP_CROP))
-    const narrow = aspect < 0.8
-    camera.position.set(backdrop
-      ? -0.1
-      : 0, narrow ? 1.64 : 1.6, backdrop ? 1.72 : 1.45)
-    basePitch = backdrop
-      ? -0.355
-      : narrow
-        ? -0.37
-        : -0.34
+    if (width !== viewportWidth || height !== viewportHeight)
+      cancelDrag()
+    viewportWidth = width
+    viewportHeight = height
+    refreshPixelRatio()
+    basePitch = frameKitchenCamera(camera, width, height)
+    const narrow = camera.aspect < 0.8
     holdingPosition.set(narrow ? 0.2 : 0.43, narrow
       ? -0.21
       : -0.14, narrow
       ? -0.66
       : -0.75)
-    camera.updateProjectionMatrix()
-    backdrop?.resize(camera, basePitch)
+    if (!narrow && height < 450) {
+      holdingPosition.set(0.36, height <= 360
+        ? -0.015
+        : -0.06, -0.85)
+    }
     renderer.setSize(width, height, false)
   }
   const resizeObserver = new ResizeObserver(resize)
@@ -1102,9 +1129,20 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
 
   /** 仅将没有拖动的短按解释为点击。 */
   const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || drag)
+    if (drag) {
+      if (event.pointerId !== drag.id)
+        cancelDrag()
+      return
+    }
+    if (event.button !== 0 || !event.isPrimary)
       return
     servingLook = 0
+    pointerKind = event.pointerType
+    mousePresent = event.pointerType !== 'touch'
+    mousePosition.set(event.clientX, event.clientY)
+    targetYaw = yaw
+    targetPitch = pitchOffset
+    canvas.focus({ preventScroll: true })
     drag = {
       id: event.pointerId,
       x: event.clientX,
@@ -1115,24 +1153,40 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       time: performance.now(),
     }
     canvas.setPointerCapture(event.pointerId)
+    paintCursor()
   }
   /** 拖动鼠标或手指时围绕固定观察点转头。 */
   const onPointerMove = (event: PointerEvent) => {
-    if (!drag || drag.id !== event.pointerId)
+    pointerKind = event.pointerType
+    if (event.pointerType !== 'touch') {
+      mousePresent = true
+      mousePosition.set(event.clientX, event.clientY)
+    }
+    if (!drag) {
+      hoverTarget = event.pointerType === 'touch'
+        ? null
+        : hitTarget(event.clientX, event.clientY)
+      paintCursor()
+      return
+    }
+    if (drag.id !== event.pointerId)
       return
     const dx = event.clientX - drag.lastX
     const dy = event.clientY - drag.lastY
     drag.distance += Math.hypot(dx, dy)
     if (drag.distance > 7) {
-      targetYaw = THREE.MathUtils.clamp(targetYaw - dx * 0.0018, -yawLimit, yawLimit)
-      targetPitch = THREE.MathUtils.clamp(targetPitch - dy * 0.0016, -pitchLimit, pitchLimit)
-      canvas.style.cursor = 'grabbing'
+      const sensitivity = lookSensitivity(camera, viewportWidth, viewportHeight)
+      const next = constrainLook(targetYaw - dx * sensitivity.x, targetPitch - dy * sensitivity.y)
+      targetYaw = next.yaw
+      targetPitch = next.pitch
+      needsRender = true
+      paintCursor()
     }
     drag.lastX = event.clientX
     drag.lastY = event.clientY
   }
   /** 沿父节点查找食材或锅具名称，允许点击模型的任意组成部分。 */
-  const pick = (x: number, y: number) => {
+  function hitTarget(x: number, y: number): KitchenTarget | null {
     const rect = canvas.getBoundingClientRect()
     pointer.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, camera)
@@ -1152,16 +1206,15 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       let object: THREE.Object3D | null = intersection.object
       while (object) {
         if (object.userData.pot) {
-          handlers.onPot(object.userData.pot as PotId)
-          return
+          return { pot: object.userData.pot as PotId }
         }
         if (object.userData.ingredient) {
-          handlers.onIngredient(object.userData.ingredient as IngredientId)
-          return
+          return { ingredient: object.userData.ingredient as IngredientId }
         }
         object = object.parent
       }
     }
+    return null
   }
   const onPointerUp = (event: PointerEvent) => {
     if (!drag || drag.id !== event.pointerId)
@@ -1170,28 +1223,87 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     drag = null
     if (canvas.hasPointerCapture(event.pointerId))
       canvas.releasePointerCapture(event.pointerId)
-    canvas.style.cursor = 'grab'
-    if (isTap)
-      pick(event.clientX, event.clientY)
+    const target = isTap || event.pointerType !== 'touch'
+      ? hitTarget(event.clientX, event.clientY)
+      : null
+    hoverTarget = event.pointerType === 'touch'
+      ? null
+      : target
+    paintCursor()
+    if (isTap && target?.pot)
+      handlers.onPot(target.pot)
+    else if (isTap && target?.ingredient)
+      handlers.onIngredient(target.ingredient)
   }
-  const onPointerCancel = () => {
-    drag = null
-    canvas.style.cursor = 'grab'
+  const onPointerCancel = (event: PointerEvent) => {
+    if (!drag || drag.id === event.pointerId)
+      cancelDrag()
   }
-  canvas.style.cursor = 'grab'
+  const onPointerLeave = () => {
+    if (!drag) {
+      mousePresent = false
+      hoverTarget = null
+      paintCursor()
+    }
+  }
+  const onWindowBlur = () => {
+    mousePresent = false
+    cancelDrag()
+  }
+  const onVisibilityChange = () => {
+    if (document.hidden)
+      cancelDrag()
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Home') {
+      event.preventDefault()
+      resetLook()
+    }
+  }
+  canvas.tabIndex = 0
+  canvas.style.removeProperty('cursor')
+  paintCursor()
   canvas.addEventListener('pointerdown', onPointerDown)
   canvas.addEventListener('pointermove', onPointerMove)
   canvas.addEventListener('pointerup', onPointerUp)
   canvas.addEventListener('pointercancel', onPointerCancel)
+  canvas.addEventListener('pointerleave', onPointerLeave)
+  canvas.addEventListener('lostpointercapture', onPointerCancel)
+  canvas.addEventListener('keydown', onKeyDown)
+  window.addEventListener('blur', onWindowBlur)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 
   return {
+    resetLook,
     update(view, selected, held, dt) {
       if (disposed)
         return
       dt = Math.min(Math.max(dt, 0), 0.08)
       if (dt === 0 && !needsRender && selected === lastSelected && held === lastHeld)
         return
+      if (drag && !canvas.hasPointerCapture(drag.id))
+        cancelDrag()
       elapsed += dt
+      if (dt > 0 && elapsed > 4) {
+        if (dt > 0.028) {
+          slowSeconds += dt
+          fastSeconds = 0
+        }
+        else {
+          slowSeconds = Math.max(0, slowSeconds - dt * 1.5)
+          fastSeconds += dt
+        }
+        if (slowSeconds > 1.5 && renderQuality > 0.5) {
+          renderQuality = Math.max(0.5, renderQuality * 0.85)
+          slowSeconds = 0
+          refreshPixelRatio()
+        }
+        else if (fastSeconds > 12 && renderQuality < 1) {
+          renderQuality = Math.min(1, renderQuality + 0.08)
+          fastSeconds = 0
+          refreshPixelRatio()
+        }
+      }
       if (servingLook > 0) {
         servingLook -= dt
         if (servingLook <= 0) {
@@ -1235,7 +1347,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         const key = JSON.stringify(state.contents)
         if (key !== pot.contentKey) {
           pot.contentKey = key
-          rebuildFood(pot, state.contents)
+          rebuildFood(pot, state.contents, marketSources)
           if (SOLID_IDS.some(ingredient => (state.contents[ingredient] ?? 0) > 0))
             pot.ingredients = { ...state.contents }
         }
@@ -1317,24 +1429,21 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
             : 0
         })
         pot.flames.forEach((flame, index) => {
-          flame.visible = state.heat > 0 && !fireTexture
-          flame.scale.y = (0.55 + state.heat * 0.28) * (0.9 + Math.sin(elapsed * 11 + index * 2.7) * 0.22)
-          flame.position.y = -0.12 + state.heat * 0.003
+          flame.visible = state.heat > 0
+          const uneven = 0.65 + (index % 4) * 0.15
+          flame.scale.y = (0.09 + state.heat * 0.04) * uneven * (0.9 + Math.sin(elapsed * 11 + index * 2.7) * 0.22)
+          flame.position.y = pot.fireBaseY - pot.position.y
           flame.rotation.z = Math.sin(elapsed * 8 + index * 2.3) * 0.2
         })
-        pot.firelight.intensity = state.heat * (0.7 + Math.sin(elapsed * 11 + (id === 'wok'
+        pot.firelight.intensity = state.heat * (0.08 + Math.sin(elapsed * 11 + (id === 'wok'
           ? 0
-          : 1.7)) * 0.065)
-        hearthFire[id].forEach((flame, index) => {
-          flame.visible = state.heat > 0
-          const flutter = Math.sin(elapsed * 11 + index * 2.3 + (id === 'wok'
-            ? 0
-            : 1.4))
-          const height = (0.12 + state.heat * 0.035) * (1 + flutter * 0.065)
-          flame.scale.set((0.32 + state.heat * 0.04) * (index ? 0.65 : 1) * (1 - flutter * 0.025), height * (index ? 0.8 : 1), 1)
-          flame.position.y = Number(flame.userData.baseY) + (height - 0.155) * 0.44
-          flame.position.x = Number(flame.userData.baseX) + Math.sin(elapsed * 5 + index) * 0.008 + index * 0.035
-          flame.material.rotation = Math.sin(elapsed * 6 + index * 2) * 0.035
+          : 1.7)) * 0.012)
+        pot.sparks.forEach((spark, index) => {
+          const phase = (elapsed * 0.5 + index * 0.193) % 1
+          spark.visible = state.heat > 0 && phase < 0.88
+          spark.position.set(Math.sin(index * 2.4 + phase) * 0.1, pot.fireBaseY - pot.position.y + 0.015 + phase * 0.2, 0.455 - pot.position.z)
+          const material = spark.material as THREE.MeshBasicMaterial
+          material.opacity = (1 - phase) * 0.85
         })
         const heat = THREE.MathUtils.clamp((state.temperature - 48) / 78, 0, 1)
         const steamAmount = water > 0.04
@@ -1399,6 +1508,14 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         plateAnimation = Math.max(0, plateAnimation - dt)
         serving.scale.setScalar(1 + Math.sin((1 - plateAnimation) * Math.PI) * 0.08)
       }
+      if (mousePresent && !drag && (Math.abs(yaw - targetYaw) + Math.abs(pitchOffset - targetPitch) > 0.001)) {
+        camera.updateMatrixWorld()
+        hoverTarget = hitTarget(mousePosition.x, mousePosition.y)
+      }
+      paintCursor(held)
+      canvas.dataset.lookYaw = THREE.MathUtils.radToDeg(yaw).toFixed(2)
+      canvas.dataset.lookPitch = THREE.MathUtils.radToDeg(pitchOffset).toFixed(2)
+      canvas.dataset.lookHorizontalFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)).toFixed(2)
       renderer.render(scene, camera)
       needsRender = false
       lastSelected = selected
@@ -1424,7 +1541,8 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         ? 7
         : 5
       for (let i = 0; i < count; i++) {
-        const object = createFood(id, i)
+        const style = potatoCutStyle(potId, pot.ingredients)
+        const object = createFood(id, i, marketSources, style)
         const start = pourStart.clone().add(new THREE.Vector3((random() - 0.5) * 0.08, 0.06 + random() * 0.04, (random() - 0.5) * 0.06))
         const end = pot.position.clone().add(new THREE.Vector3((random() - 0.5) * pot.radius, pot.foodHeight + 0.02, (random() - 0.5) * pot.radius))
         object.position.copy(start)
@@ -1494,7 +1612,8 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         ? 0
         : count
       for (let i = 0; i < dynamicCount; i++) {
-        const item = createFood(ids[i % ids.length] ?? 'egg', i)
+        const style = potatoCutStyle(potId, pot.ingredients)
+        const item = createFood(ids[i % ids.length] ?? 'egg', i, marketSources, style)
         const angle = random() * TAU
         const radius = Math.sqrt(random()) * 0.18
         item.position.set(Math.cos(angle) * radius, foodLift + 0.012 + random() * 0.045, Math.sin(angle) * radius)
@@ -1528,12 +1647,8 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       servingReturnPitch = targetPitch
       const dishDirection = serving.position.clone().sub(camera.position)
       targetYaw = THREE.MathUtils.clamp(-Math.atan2(dishDirection.x, -dishDirection.z) * 0.72, -yawLimit, yawLimit)
-      targetPitch = THREE.MathUtils.clamp(Math.atan2(dishDirection.y, Math.hypot(dishDirection.x, dishDirection.z)) - basePitch - 0.04, -pitchLimit, pitchLimit)
-      servingLook = backdrop ? 0 : 3.6
-      if (backdrop) {
-        targetYaw = servingReturnYaw
-        targetPitch = servingReturnPitch
-      }
+      targetPitch = THREE.MathUtils.clamp(Math.atan2(dishDirection.y, Math.hypot(dishDirection.x, dishDirection.z)) - basePitch - 0.04, -LOOK_LIMITS.down, LOOK_LIMITS.up)
+      servingLook = 3.6
     },
     async useIngredientModel(id, url) {
       const anchor = kitchen.getObjectByName(`pick_${id}`)
@@ -1546,6 +1661,23 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       const gltf = await new GLTFLoader().loadAsync(url)
       if (disposed) {
         releaseObject(gltf.scene)
+        return
+      }
+      if (isMarketFood(id)) {
+        const previous = marketSources.get(id)
+        if (previous)
+          retiredMarketSources.push(previous)
+        marketSources.set(id, gltf.scene)
+        const holder = anchor.getObjectByName(`food_${id}`)!
+        holder.children.forEach(releaseObject)
+        holder.clear()
+        holder.add(createMarketWhole(id, gltf.scene))
+        ingredientAnchors.set(id, new THREE.Box3().setFromObject(holder).getCenter(new THREE.Vector3()))
+        for (const pot of Object.values(pots))
+          pot.contentKey = ''
+        if (shownIngredient === id)
+          prepareHolding(id)
+        needsRender = true
         return
       }
       if (id === 'tomato')
@@ -1595,6 +1727,38 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       ingredientAnchors.set(id, new THREE.Box3().setFromObject(wrapper).getCenter(new THREE.Vector3()))
       if (shownIngredient === id)
         prepareHolding(id)
+    },
+    async useInteriorModel(url) {
+      const gltf = await new GLTFLoader().loadAsync(url)
+      if (disposed) {
+        releaseObject(gltf.scene)
+        return
+      }
+      gltf.scene.name = '房间补充模型'
+      enableShadows(gltf.scene)
+      if (interiorRoot) {
+        interiorRoot.removeFromParent()
+        releaseObject(interiorRoot)
+      }
+      interiorRoot = gltf.scene
+      scene.add(gltf.scene)
+      const replacesRange = Boolean(gltf.scene.getObjectByName('range_masonry'))
+      for (const id of POT_IDS) {
+        const fuel = kitchen.getObjectByName(`stove_fire_${id}`)
+        if (fuel) {
+          const originalY = Number(fuel.userData.originalY ?? fuel.position.y)
+          fuel.userData.originalY = originalY
+          fuel.position.y = originalY - (replacesRange ? 0.088 : 0)
+        }
+        pots[id].fireBaseY = replacesRange ? 0.495 : 0.62
+        pots[id].firelight.position.y = (replacesRange ? 0.6 : 0.7) - pots[id].position.y
+      }
+      for (const part of kitchen.getObjectByName('stove_hearth')?.children ?? []) {
+        if (part instanceof THREE.Mesh && /风化砂岩|炉膛受烟熏的石块|烧旧红砖|深色石缝/.test(part.name))
+          part.visible = !replacesRange
+      }
+      surround.visible = false
+      needsRender = true
     },
     async useToolModel(id, url) {
       let model = toolModels.get(id)
@@ -1656,8 +1820,15 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerup', onPointerUp)
       canvas.removeEventListener('pointercancel', onPointerCancel)
+      canvas.removeEventListener('pointerleave', onPointerLeave)
+      canvas.removeEventListener('lostpointercapture', onPointerCancel)
+      canvas.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onWindowBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       releaseObject(scene)
       toolModels.forEach(releaseObject)
+      marketSources.forEach(releaseObject)
+      retiredMarketSources.forEach(releaseObject)
       if (signatureSource)
         releaseObject(signatureSource)
       if (soupSource)

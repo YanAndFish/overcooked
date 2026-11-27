@@ -1,0 +1,738 @@
+{
+  "models": {
+    "potato": {
+      "path": "public/models/market-potato.glb",
+      "bytes": 177236,
+      "nodes": {
+        "chunk": {
+          "size": [
+            1.0,
+            0.71077,
+            0.77752
+          ],
+          "triangles": 108,
+          "drawCalls": 2
+        },
+        "cut": {
+          "size": [
+            1.0,
+            0.07351,
+            0.04
+          ],
+          "triangles": 228,
+          "drawCalls": 2
+        },
+        "whole": {
+          "size": [
+            1.0,
+            0.5525,
+            0.59129
+          ],
+          "triangles": 2999,
+          "drawCalls": 1
+        }
+      },
+      "embeddedImageSizes": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ]
+    },
+    "carrot": {
+      "path": "public/models/market-carrot.glb",
+      "bytes": 330772,
+      "nodes": {
+        "cut": {
+          "size": [
+            1.0,
+            0.089,
+            1.0
+          ],
+          "triangles": 3304,
+          "drawCalls": 3
+        },
+        "whole": {
+          "size": [
+            1.0,
+            0.24901,
+            0.24758
+          ],
+          "triangles": 2999,
+          "drawCalls": 1
+        }
+      },
+      "embeddedImageSizes": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ]
+    },
+    "bell-pepper": {
+      "path": "public/models/market-bell-pepper.glb",
+      "bytes": 158808,
+      "nodes": {
+        "cut": {
+          "size": [
+            1.0,
+            0.22401,
+            0.82278
+          ],
+          "triangles": 564,
+          "drawCalls": 2
+        },
+        "whole": {
+          "size": [
+            0.83973,
+            1.0,
+            0.8566
+          ],
+          "triangles": 3000,
+          "drawCalls": 1
+        }
+      },
+      "embeddedImageSizes": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ]
+    },
+    "eggplant": {
+      "path": "public/models/market-eggplant.glb",
+      "bytes": 215724,
+      "nodes": {
+        "cut": {
+          "size": [
+            0.98811,
+            1.0,
+            1.0
+          ],
+          "triangles": 1452,
+          "drawCalls": 3
+        },
+        "whole": {
+          "size": [
+            1.0,
+            0.2852,
+            0.2262
+          ],
+          "triangles": 3000,
+          "drawCalls": 1
+        }
+      },
+      "embeddedImageSizes": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ]
+    },
+    "lotus-root": {
+      "path": "public/models/market-lotus-root.glb",
+      "bytes": 273608,
+      "nodes": {
+        "cut": {
+          "size": [
+            1.0,
+            0.12,
+            1.0
+          ],
+          "triangles": 2136,
+          "drawCalls": 2
+        },
+        "whole": {
+          "size": [
+            1.0,
+            0.57283,
+            0.64345
+          ],
+          "triangles": 2999,
+          "drawCalls": 1
+        }
+      },
+      "embeddedImageSizes": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "exportedRealThroughHoles": 8
+    },
+    "corn": {
+      "path": "public/models/market-corn.glb",
+      "bytes": 313980,
+      "nodes": {
+        "cut": {
+          "size": [
+            0.57522,
+            1.0,
+            1.0
+          ],
+          "triangles": 4940,
+          "drawCalls": 3
+        },
+        "whole": {
+          "size": [
+            1.0,
+            0.39963,
+            0.47737
+          ],
+          "triangles": 2999,
+          "drawCalls": 1
+        }
+      },
+      "embeddedImageSizes": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ]
+    }
+  },
+  "images": {
+    "plated-potato.webp": {
+      "path": "public/ui/plated-potato.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        49,
+        705,
+        463
+      ],
+      "visibleWidth": 642,
+      "bytes": 23932,
+      "transparent": true
+    },
+    "plated-carrot.webp": {
+      "path": "public/ui/plated-carrot.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 18036,
+      "transparent": true
+    },
+    "plated-bell-pepper.webp": {
+      "path": "public/ui/plated-bell-pepper.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        121,
+        18,
+        646,
+        494
+      ],
+      "visibleWidth": 525,
+      "bytes": 21320,
+      "transparent": true
+    },
+    "plated-eggplant.webp": {
+      "path": "public/ui/plated-eggplant.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 19748,
+      "transparent": true
+    },
+    "plated-lotus-root.webp": {
+      "path": "public/ui/plated-lotus-root.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        39,
+        705,
+        473
+      ],
+      "visibleWidth": 642,
+      "bytes": 23026,
+      "transparent": true
+    },
+    "plated-corn.webp": {
+      "path": "public/ui/plated-corn.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 26258,
+      "transparent": true
+    },
+    "plated-tomato.webp": {
+      "path": "public/ui/plated-tomato.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        95,
+        19,
+        673,
+        494
+      ],
+      "visibleWidth": 578,
+      "bytes": 22802,
+      "transparent": true
+    },
+    "plated-egg.webp": {
+      "path": "public/ui/plated-egg.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        39,
+        705,
+        473
+      ],
+      "visibleWidth": 642,
+      "bytes": 19292,
+      "transparent": true
+    },
+    "plated-greens.webp": {
+      "path": "public/ui/plated-greens.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        21,
+        705,
+        491
+      ],
+      "visibleWidth": 642,
+      "bytes": 22476,
+      "transparent": true
+    },
+    "plated-mushroom.webp": {
+      "path": "public/ui/plated-mushroom.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        103,
+        18,
+        664,
+        494
+      ],
+      "visibleWidth": 561,
+      "bytes": 28018,
+      "transparent": true
+    },
+    "plated-tofu.webp": {
+      "path": "public/ui/plated-tofu.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        44,
+        705,
+        468
+      ],
+      "visibleWidth": 642,
+      "bytes": 17632,
+      "transparent": true
+    },
+    "plated-garlic.webp": {
+      "path": "public/ui/plated-garlic.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        30,
+        705,
+        483
+      ],
+      "visibleWidth": 642,
+      "bytes": 17630,
+      "transparent": true
+    },
+    "dish-pepper-potatoes.webp": {
+      "path": "public/ui/dish-pepper-potatoes.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 31906,
+      "transparent": true
+    },
+    "dish-three-delights.webp": {
+      "path": "public/ui/dish-three-delights.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 29464,
+      "transparent": true
+    },
+    "dish-garlic-eggplant.webp": {
+      "path": "public/ui/dish-garlic-eggplant.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 28662,
+      "transparent": true
+    },
+    "dish-pepper-eggs.webp": {
+      "path": "public/ui/dish-pepper-eggs.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 26950,
+      "transparent": true
+    },
+    "dish-lotus-stir-fry.webp": {
+      "path": "public/ui/dish-lotus-stir-fry.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 21514,
+      "transparent": true
+    },
+    "dish-corn-lotus-soup.webp": {
+      "path": "public/ui/dish-corn-lotus-soup.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        31,
+        705,
+        481
+      ],
+      "visibleWidth": 642,
+      "bytes": 25530,
+      "transparent": true
+    },
+    "dish-tomato-potato-soup.webp": {
+      "path": "public/ui/dish-tomato-potato-soup.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        31,
+        705,
+        481
+      ],
+      "visibleWidth": 642,
+      "bytes": 25166,
+      "transparent": true
+    },
+    "dish-carrot-corn-soup.webp": {
+      "path": "public/ui/dish-carrot-corn-soup.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        31,
+        705,
+        481
+      ],
+      "visibleWidth": 642,
+      "bytes": 28448,
+      "transparent": true
+    },
+    "dish-tomato-eggs.webp": {
+      "path": "public/ui/dish-tomato-eggs.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        51,
+        705,
+        460
+      ],
+      "visibleWidth": 642,
+      "bytes": 46096,
+      "transparent": true
+    },
+    "dish-garlic-greens.webp": {
+      "path": "public/ui/dish-garlic-greens.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        49,
+        705,
+        463
+      ],
+      "visibleWidth": 642,
+      "bytes": 24166,
+      "transparent": true
+    },
+    "dish-pan-tofu.webp": {
+      "path": "public/ui/dish-pan-tofu.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        49,
+        705,
+        463
+      ],
+      "visibleWidth": 642,
+      "bytes": 22184,
+      "transparent": true
+    },
+    "dish-tomato-egg-soup.webp": {
+      "path": "public/ui/dish-tomato-egg-soup.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        18,
+        704,
+        494
+      ],
+      "visibleWidth": 641,
+      "bytes": 28168,
+      "transparent": true
+    },
+    "dish-mushroom-tofu-soup.webp": {
+      "path": "public/ui/dish-mushroom-tofu-soup.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        18,
+        704,
+        494
+      ],
+      "visibleWidth": 641,
+      "bytes": 21968,
+      "transparent": true
+    },
+    "dish-greens-tofu-soup.webp": {
+      "path": "public/ui/dish-greens-tofu-soup.webp",
+      "size": [
+        768,
+        512
+      ],
+      "visibleBounds": [
+        63,
+        18,
+        704,
+        494
+      ],
+      "visibleWidth": 641,
+      "bytes": 25896,
+      "transparent": true
+    }
+  },
+  "seasonings": {
+    "oil": {
+      "path": "public/pantry/oil.webp",
+      "size": [
+        768,
+        1024
+      ],
+      "visibleBounds": [
+        63,
+        81,
+        705,
+        943
+      ],
+      "visibleWidth": 642,
+      "bytes": 24076
+    },
+    "salt": {
+      "path": "public/pantry/salt.webp",
+      "size": [
+        768,
+        896
+      ],
+      "visibleBounds": [
+        63,
+        91,
+        705,
+        805
+      ],
+      "visibleWidth": 642,
+      "bytes": 40802
+    },
+    "soy": {
+      "path": "public/pantry/soy.webp",
+      "size": [
+        768,
+        704
+      ],
+      "visibleBounds": [
+        63,
+        68,
+        705,
+        636
+      ],
+      "visibleWidth": 642,
+      "bytes": 22082
+    },
+    "pepper": {
+      "path": "public/pantry/pepper.webp",
+      "size": [
+        768,
+        1152
+      ],
+      "visibleBounds": [
+        63,
+        75,
+        705,
+        1077
+      ],
+      "visibleWidth": 642,
+      "bytes": 124706
+    },
+    "water": {
+      "path": "public/pantry/water.webp",
+      "size": [
+        768,
+        960
+      ],
+      "visibleBounds": [
+        63,
+        64,
+        705,
+        896
+      ],
+      "visibleWidth": 642,
+      "bytes": 49218
+    }
+  },
+  "complete": true
+}
