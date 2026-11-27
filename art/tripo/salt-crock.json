@@ -1,0 +1,9 @@
+{
+  "name": "salt-crock",
+  "prompt": "One small squat stoneware salt cellar with its fitted ceramic lid, medieval Mediterranean cottage pottery, hand-thrown bulbous honey cream glazed stoneware body, dark terracotta lip, broad shallow lid with a little central brown knob. Aged practical hand crafted object for a real working hearth. Fine surface crackle and subtle rusty glaze on the edges, warm honey tan with a pale patch and no decoration. Body and lid together as one object, upright on small flat foot. No label, no writing, no plate or ground or companion pieces.",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-hearth-20261127-salt-crock-01",
+  "method": "tripo_text_to_model",
+  "taskId": "01a21c26-5212-7a78-a63a-9fc8ab659bb3",
+  "modelId": "01a21c27-c591-7883-adad-314341c3c080"
+}

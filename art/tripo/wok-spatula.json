@@ -1,0 +1,11 @@
+{
+  "name": "wok-spatula",
+  "prompt": "宽头熟铁炒锅铲，铲面向上，木柄用铆钉连接铁颈。",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-hearth-20261127-wok-spatula-01",
+  "reference": "art/references/wok-spatula.png",
+  "referenceSha256": "0fba8463f0fa0fcc745b5ed6df7ec46ca2666a81da605ac8a8bd29f91344925c",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c25-8b66-77cf-a937-908f85d52f50",
+  "modelId": "01a21c26-6cc2-7ba5-baa1-f039780e1eec"
+}

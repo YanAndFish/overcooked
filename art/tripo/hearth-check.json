@@ -1,0 +1,38 @@
+{
+  "wok-spatula": {
+    "headWidth": 0.382,
+    "handleWidth": 0.093,
+    "headToHandleWidth": 4.11,
+    "scoopDepth": 0.036,
+    "triangles": 8150,
+    "bytes": 409164
+  },
+  "soup-ladle": {
+    "headWidth": 0.309,
+    "handleWidth": 0.086,
+    "headToHandleWidth": 3.59,
+    "scoopDepth": 0.121,
+    "triangles": 8214,
+    "bytes": 405068
+  },
+  "water-jug": {
+    "heightToWidth": 1.259,
+    "triangles": 8162,
+    "bytes": 359948
+  },
+  "salt-crock": {
+    "heightToWidth": 0.98,
+    "triangles": 8492,
+    "bytes": 343720
+  },
+  "tomato-eggs": {
+    "heightToWidth": 0.325,
+    "triangles": 8320,
+    "bytes": 404624
+  },
+  "mushroom-tofu": {
+    "heightToWidth": 0.182,
+    "triangles": 8138,
+    "bytes": 395120
+  }
+}

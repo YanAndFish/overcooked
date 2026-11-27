@@ -1,0 +1,8 @@
+{
+  "name": "tomato",
+  "prompt": "A single whole ripe red tomato with a five-pointed fresh green leafy calyx on top, slightly irregular plump round form, shallow natural lobes, soft satin skin. Fresh tomato for a cozy Nordic kitchen still life, realistic natural red color. Only one tomato, no plate, background, text, ground or other objects.",
+  "version": "v2.5-20250123",
+  "idempotencyKey": "window-wok-20261127-tomato-01",
+  "taskId": "01a21bf8-becf-749d-9c68-9e929d72d7e5",
+  "modelId": "01a21bf9-a149-7212-8a9a-4ba7eb2ee868"
+}

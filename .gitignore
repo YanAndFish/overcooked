@@ -1,0 +1,9 @@
+node_modules/
+dist/
+output/
+.playwright-cli/
+.cloudflare/
+.env*
+*.blend1
+__pycache__/
+.DS_Store

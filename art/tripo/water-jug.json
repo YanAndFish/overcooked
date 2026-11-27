@@ -1,0 +1,9 @@
+{
+  "name": "water-jug",
+  "prompt": "One medieval water pitcher for a kitchen hearth, wheel-thrown warm iron-red terracotta. Large rounded belly tapering to a small flat foot, narrow opening with broad rolled rim, one graceful thick ear handle bridging the rim to the shoulder with a clearly open hole, tiny pouring lip, shallow potter rings and toasted ochre mottled glaze. Very tactile hand-used historical ceramic, open top, no lid. Upright, compact readable outline, one complete object, without a table, stand, setting or text. Do not include a cork, handle on top, any modern fixtures or other objects.",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-hearth-20261127-water-jug-01",
+  "method": "tripo_text_to_model",
+  "taskId": "01a21c24-a928-7f18-b8aa-f27cc08c0d0a",
+  "modelId": "01a21c26-310a-703e-99e1-cc1c15cced43"
+}

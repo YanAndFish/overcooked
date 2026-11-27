@@ -1,0 +1,8 @@
+{
+  "name": "mushroom",
+  "prompt": "One single fresh shiitake mushroom, upright and standing on its short ivory stalk, broad chestnut brown domed cap with natural subtle radial fissures, pale delicate gills visible under its curled edge. Whole uncooked Chinese cooking ingredient, tactile photorealistic surface with warm restrained colors, clean natural silhouette. Only the mushroom, without any props, ground, text, plate or shadows.",
+  "version": "v2.5-20250123",
+  "idempotencyKey": "window-wok-20261127-mushroom-01",
+  "taskId": "01a21bec-bcdd-760c-88c6-ae662a287b05",
+  "modelId": "01a21bed-adf7-7b66-a565-dd7f89fbed75"
+}

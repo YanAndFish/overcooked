@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#3e2615">
+    <meta name="description" content="在窗边的石砌柴火灶前，用铁铲炒一盘番茄鸡蛋，或用汤勺舀一碗热汤。">
+    <link rel="preload" as="image" type="image/webp" href="/scene/hearth-room.webp" fetchpriority="high">
+    <link rel="icon" type="image/webp" href="/pantry/tomato.webp">
+    <title>窗边小灶 · 第一人称中餐厨房</title>
+  </head>
+  <body>
+    <main id="kitchen" aria-label="窗边小灶烹饪游戏">
+      <canvas id="world" aria-label="三维厨房。拖动环顾，点食材拿取，点锅下料。"></canvas>
+      <div class="scene-shade" aria-hidden="true"></div>
+
+      <header class="topline">
+        <div class="brand">
+          <span class="brand-stamp" data-icon="chef" aria-hidden="true"></span>
+          <div><h1>窗边小灶</h1><span class="brand-mode"><i></i>自由烹饪</span></div>
+        </div>
+        <nav class="tools" aria-label="厨房工具">
+          <button id="book-button" class="tool book-button" title="打开食谱">
+            <span data-icon="book"></span><span>食谱</span><small id="book-count">0/6</small>
+          </button>
+          <button id="sound" class="tool round" aria-label="关闭声音" title="关闭声音"><span data-icon="sound"></span></button>
+          <button id="pause" class="tool round" aria-label="暂停游戏" title="暂停游戏"><span data-icon="pause"></span></button>
+        </nav>
+      </header>
+
+      <aside id="guide" class="recipe-note" aria-label="灶边食谱">
+        <div class="note-top"><span class="note-label"><span data-icon="book"></span>灶边食谱</span><button id="fold-note" class="bare" aria-label="收起做法" aria-expanded="true" title="收起做法"><span data-icon="up"></span></button></div>
+        <div class="note-main"><button id="note-title" class="note-title" title="打开这道菜的食谱">番茄炒蛋</button><img id="note-dish" class="note-dish" src="/ui/dish-tomato-eggs.webp" alt="番茄炒蛋成菜" draggable="false"></div>
+        <div id="note-steps"><p id="step-text"></p><div class="note-nav"><span id="step-dots" aria-hidden="true"></span><span id="step-counter"></span><button id="prev-step" class="bare" aria-label="上一步" title="上一步"><span data-icon="left"></span></button><button id="next-step" class="bare" aria-label="下一步" title="下一步"><span data-icon="right"></span></button></div></div>
+      </aside>
+
+      <aside class="dish-result" id="dish-result" hidden aria-live="polite">
+        <div class="note-top"><span class="note-label" id="result-kind"></span><button id="close-result" class="bare" aria-label="收起成菜点评"><span data-icon="close"></span></button></div>
+        <h2 id="result-name"></h2><p id="result-text"></p>
+      </aside>
+
+      <div id="load-message" class="load-message" role="status"><span class="loading-seed"></span>正在打开厨房…</div>
+      <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+      <div class="lower">
+        <div class="cook-strip">
+          <section class="stove panel" aria-label="灶台和火力">
+            <div id="pot-switch" class="switch" role="group" aria-label="选择锅具">
+              <button data-pot="wok" aria-pressed="true"><span data-icon="wok"></span>炒锅</button>
+              <button data-pot="stockpot" aria-pressed="false"><span data-icon="pot"></span>汤锅</button>
+            </div>
+            <div class="heat-box"><span class="group-label"><span data-icon="flame"></span>火候</span><div id="heat-switch" role="group" aria-label="调节火力"><button data-heat="0" aria-label="关火" aria-pressed="true"><span class="heat-name">关</span></button><button data-heat="1" aria-label="小火" aria-pressed="false"><span class="heat-flame" data-icon="flame"></span><span class="heat-name">小</span></button><button data-heat="2" aria-label="中火" aria-pressed="false"><span class="heat-flame" data-icon="flame"></span><span class="heat-name">中</span></button><button data-heat="3" aria-label="大火" aria-pressed="false"><span class="heat-flame" data-icon="flame"></span><span class="heat-name">大</span></button></div></div>
+          </section>
+          <section class="pot-actions panel" aria-label="锅内操作">
+            <button id="stir" class="act"><span data-icon="stir"></span><span id="stir-name">翻炒</span></button>
+            <button id="primary-action" class="act primary"><span id="primary-icon" data-icon="serve"></span><span id="primary-name">盛出</span></button>
+            <button id="empty-pot" class="act empty" aria-label="清空炒锅" title="清空炒锅"><span data-icon="empty"></span></button>
+          </section>
+        </div>
+
+        <section class="pantry panel" aria-label="食材篮">
+          <div class="pantry-head">
+            <div class="pantry-heading"><span class="basket-icon" data-icon="basket"></span><h2>食材篮</h2></div>
+            <div class="tabs" role="group" aria-label="食材分类"><button data-shelf="food" aria-pressed="true">食材</button><button data-shelf="seasoning" aria-pressed="false">调料</button></div>
+            <div class="pot-readout"><span class="live-dot"></span><span id="pot-cue">锅里还空着，挑些食材开始吧。</span></div>
+          </div>
+          <div class="tiles" id="tiles" role="group" aria-label="拿取一份食材"></div>
+        </section>
+      </div>
+      <div class="rotate-hint" id="rotate-hint"><span data-icon="rotate-device"></span>横屏可以看到完整灶台</div>
+
+      <dialog id="book-dialog" class="book-dialog" aria-labelledby="book-heading">
+        <div class="book-top"><div><div class="book-brand"><span data-icon="book"></span>窗边小灶</div><h2 id="book-heading">我的食谱</h2></div><button id="close-book" class="close-dialog" aria-label="关闭食谱"><span data-icon="close"></span></button></div>
+        <div class="book-body"><nav id="recipe-list" class="recipe-list" aria-label="选择菜谱"></nav><article class="recipe-page"><img id="recipe-illustration" class="recipe-illustration" src="/ui/dish-tomato-eggs.webp" alt="番茄炒蛋成菜"><span class="recipe-pot-label" id="recipe-pot"></span><h3 id="recipe-name"></h3><div id="recipe-groceries" class="groceries"></div><ol id="recipe-directions"></ol><button class="dialog-cta" id="pin-recipe"><span data-icon="bookmark"></span>钉在灶边</button></article></div></div>
+      </dialog>
+      <dialog id="pause-dialog" class="pause-dialog" aria-labelledby="pause-heading">
+        <span class="pause-stamp" data-icon="pot"></span><h2 id="pause-heading">厨房已暂停</h2><p>两口锅的火候都停在了这一刻。</p>
+        <button id="resume" class="dialog-cta"><span data-icon="play"></span>回到灶前</button>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

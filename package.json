@@ -1,0 +1,30 @@
+{
+  "name": "window-wok",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.9.1",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "deploy": "pnpm build && cf deploy ./dist"
+  },
+  "dependencies": {
+    "lucide": "1.81.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "10.0.0",
+    "@types/node": "26.6.11",
+    "@types/three": "0.187.0",
+    "cf": "1.0.0-rc.6",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
+  }
+}

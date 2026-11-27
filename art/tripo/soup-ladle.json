@@ -1,0 +1,11 @@
+{
+  "name": "soup-ladle",
+  "prompt": "深碗锻铁汤勺，勺内面向上，铁柄尾部配有铆接木握柄。",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-hearth-20261127-soup-ladle-01",
+  "reference": "art/references/soup-ladle.png",
+  "referenceSha256": "59632c132c6862e4c8493c8b401fa0dabcd4bc323f66de16d34c3b2d00894a05",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c26-af2b-71d3-be6a-45c781f0f8b3",
+  "modelId": "01a21c27-7f30-7507-93b1-314b7436c02d"
+}

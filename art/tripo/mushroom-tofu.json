@@ -1,0 +1,11 @@
+{
+  "name": "mushroom-tofu",
+  "prompt": "香菇切片、豆腐块和少许绿叶，浮在汤面的菜料，不含锅碗。",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-hearth-20261127-mushroom-tofu-01",
+  "reference": "art/references/mushroom-tofu.png",
+  "referenceSha256": "ec752a680f5811b5d9d4ef55f313eccf645855ba4c228385bb995c7cf59866cb",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c35-45fb-70e4-87cd-26bbcc243bc6",
+  "modelId": "01a21c36-8d74-7078-9416-7111e99ef15e"
+}

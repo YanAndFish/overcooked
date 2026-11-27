@@ -1,0 +1,455 @@
+{
+  "glbBytes": 6240392,
+  "nodes": 109,
+  "meshes": 76,
+  "triangles": 171610,
+  "embeddedImages": 6,
+  "requiredNodesPresent": [
+    "pot_wok",
+    "pot_stockpot",
+    "serve_plate",
+    "pick_tomato",
+    "pick_egg",
+    "pick_greens",
+    "pick_mushroom",
+    "pick_tofu",
+    "pick_garlic",
+    "pick_oil",
+    "pick_salt",
+    "pick_soy",
+    "pick_pepper",
+    "pick_water",
+    "scene_environment",
+    "scene_worktop",
+    "stove_hearth",
+    "stove_fire_wok",
+    "stove_fire_stockpot",
+    "tool_spatula",
+    "tool_ladle",
+    "tool_tray"
+  ],
+  "replaceableFoodNodes": [
+    "food_tomato",
+    "food_egg",
+    "food_greens",
+    "food_mushroom",
+    "food_tofu",
+    "food_garlic",
+    "food_oil",
+    "food_salt",
+    "food_soy",
+    "food_pepper",
+    "food_water"
+  ],
+  "anchors": {
+    "pot_wok": {
+      "origin": [
+        -0.42,
+        0.9,
+        0.02
+      ],
+      "boundsMin": [
+        -1.02286,
+        0.955,
+        -0.30424
+      ],
+      "boundsMax": [
+        -0.10728,
+        1.14869,
+        0.5358
+      ]
+    },
+    "pot_stockpot": {
+      "origin": [
+        0.43,
+        0.9,
+        -0.13
+      ],
+      "boundsMin": [
+        0.03803,
+        0.95,
+        -0.369
+      ],
+      "boundsMax": [
+        0.82197,
+        1.17061,
+        0.109
+      ]
+    },
+    "serve_plate": {
+      "origin": [
+        1.24,
+        0.9,
+        0.3
+      ],
+      "boundsMin": [
+        0.969,
+        0.903,
+        0.029
+      ],
+      "boundsMax": [
+        1.511,
+        0.95,
+        0.571
+      ]
+    },
+    "pick_tomato": {
+      "origin": [
+        1.4,
+        0.944,
+        -0.45
+      ],
+      "boundsMin": [
+        1.21,
+        0.947,
+        -0.64
+      ],
+      "boundsMax": [
+        1.59,
+        1.09539,
+        -0.26
+      ]
+    },
+    "pick_egg": {
+      "origin": [
+        -1.46,
+        0.904,
+        -0.6
+      ],
+      "boundsMin": [
+        -1.6,
+        0.907,
+        -0.74
+      ],
+      "boundsMax": [
+        -1.32,
+        1.032,
+        -0.46
+      ]
+    },
+    "pick_greens": {
+      "origin": [
+        1.99,
+        0.903,
+        -0.48
+      ],
+      "boundsMin": [
+        1.76,
+        0.906,
+        -0.71016
+      ],
+      "boundsMax": [
+        2.22,
+        1.03808,
+        -0.25
+      ]
+    },
+    "pick_mushroom": {
+      "origin": [
+        -1.27,
+        0.904,
+        -0.62
+      ],
+      "boundsMin": [
+        -1.45,
+        0.907,
+        -0.8
+      ],
+      "boundsMax": [
+        -1.09,
+        1.033,
+        -0.44
+      ]
+    },
+    "pick_tofu": {
+      "origin": [
+        2.5,
+        0.904,
+        -0.4
+      ],
+      "boundsMin": [
+        2.33,
+        0.907,
+        -0.57
+      ],
+      "boundsMax": [
+        2.67,
+        0.982,
+        -0.23
+      ]
+    },
+    "pick_garlic": {
+      "origin": [
+        1.64,
+        0.904,
+        0.18
+      ],
+      "boundsMin": [
+        1.525,
+        0.907,
+        0.065
+      ],
+      "boundsMax": [
+        1.755,
+        0.994,
+        0.295
+      ]
+    },
+    "pick_oil": {
+      "origin": [
+        2.52,
+        0.904,
+        -0.82
+      ],
+      "boundsMin": [
+        2.36514,
+        0.904,
+        -0.911
+      ],
+      "boundsMax": [
+        2.611,
+        1.257,
+        -0.729
+      ]
+    },
+    "pick_salt": {
+      "origin": [
+        1.92,
+        0.904,
+        -0.83
+      ],
+      "boundsMin": [
+        1.839,
+        0.904,
+        -0.911
+      ],
+      "boundsMax": [
+        2.001,
+        1.118,
+        -0.749
+      ]
+    },
+    "pick_soy": {
+      "origin": [
+        2.22,
+        0.904,
+        -0.83
+      ],
+      "boundsMin": [
+        2.08855,
+        0.904,
+        -0.923
+      ],
+      "boundsMax": [
+        2.39136,
+        1.175,
+        -0.737
+      ]
+    },
+    "pick_pepper": {
+      "origin": [
+        2.72,
+        0.904,
+        0.13
+      ],
+      "boundsMin": [
+        2.63595,
+        0.904,
+        0.048
+      ],
+      "boundsMax": [
+        2.80405,
+        1.151,
+        0.212
+      ]
+    },
+    "pick_water": {
+      "origin": [
+        -2.65,
+        0.904,
+        -0.76
+      ],
+      "boundsMin": [
+        -2.89448,
+        0.904,
+        -0.87
+      ],
+      "boundsMax": [
+        -2.54,
+        1.154,
+        -0.65
+      ]
+    },
+    "scene_environment": {
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "boundsMin": [
+        -6.0,
+        -0.4,
+        -5.25
+      ],
+      "boundsMax": [
+        6.0,
+        5.6,
+        -0.35939
+      ]
+    },
+    "scene_worktop": {
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "boundsMin": [
+        -2.9,
+        0.0,
+        -0.9135
+      ],
+      "boundsMax": [
+        2.9,
+        1.093,
+        0.67204
+      ]
+    },
+    "stove_hearth": {
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "boundsMin": [
+        -0.99,
+        0.5,
+        -0.56
+      ],
+      "boundsMax": [
+        0.99,
+        1.00407,
+        0.595
+      ]
+    },
+    "stove_fire_wok": {
+      "origin": [
+        -0.42,
+        0.685,
+        0.565
+      ],
+      "boundsMin": [
+        -0.5818,
+        0.557,
+        0.21793
+      ],
+      "boundsMax": [
+        -0.25671,
+        0.78966,
+        0.47919
+      ]
+    },
+    "stove_fire_stockpot": {
+      "origin": [
+        0.43,
+        0.685,
+        0.565
+      ],
+      "boundsMin": [
+        0.26944,
+        0.557,
+        0.21793
+      ],
+      "boundsMax": [
+        0.58877,
+        0.77731,
+        0.47919
+      ]
+    },
+    "tool_spatula": {
+      "origin": [
+        1.83,
+        0.93,
+        0.2
+      ],
+      "boundsMin": [
+        1.75579,
+        0.933,
+        -0.066
+      ],
+      "boundsMax": [
+        1.90421,
+        0.971,
+        0.48
+      ]
+    },
+    "tool_ladle": {
+      "origin": [
+        2.08,
+        0.925,
+        0.2
+      ],
+      "boundsMin": [
+        2.003,
+        0.927,
+        -0.092
+      ],
+      "boundsMax": [
+        2.157,
+        0.98369,
+        0.48
+      ]
+    },
+    "tool_tray": {
+      "origin": [
+        1.96,
+        0.9,
+        0.22
+      ],
+      "boundsMin": [
+        1.712,
+        0.9015,
+        -0.108
+      ],
+      "boundsMax": [
+        2.208,
+        0.9495,
+        0.548
+      ]
+    }
+  },
+  "hideableGroups": [
+    "scene_environment",
+    "scene_worktop",
+    "stove_hearth",
+    "pot_wok",
+    "pot_stockpot",
+    "tool_spatula",
+    "tool_ladle",
+    "tool_tray"
+  ],
+  "modernFixturesAbsent": true,
+  "cookwareSurface": {
+    "黑铁锅外壁": {
+      "hammerNormalTexture": true,
+      "roughnessTexture": true
+    },
+    "养护黑铁锅内壁": {
+      "hammerNormalTexture": true,
+      "roughnessTexture": true
+    }
+  },
+  "printedLabelsAbsent": true,
+  "sourceBlend": {
+    "path": "art/window-wok-kitchen.blend",
+    "bytes": 1739956,
+    "actualOpen": "已通过",
+    "blender": "5.2.1 LTS",
+    "objects": 1345,
+    "packedImages": 6,
+    "editablePotChildren": {
+      "pot_wok": 7,
+      "pot_stockpot": 9
+    },
+    "toolCameraPresent": true
+  }
+}

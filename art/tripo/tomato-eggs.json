@@ -1,0 +1,11 @@
+{
+  "name": "tomato-eggs",
+  "prompt": "番茄红色月牙块和折叠金黄炒蛋组成的一小堆中式家常菜，不含餐盘。",
+  "version": "v3.1-20260211",
+  "idempotencyKey": "window-wok-hearth-20261127-tomato-eggs-01",
+  "reference": "art/references/tomato-eggs.png",
+  "referenceSha256": "ec192f0712b9967b190376fcf00475e28a665c8c7ccba6ef6b91311cc90611cb",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21c2c-debd-7552-8be7-5ef3ce4e430e",
+  "modelId": "01a21c2e-0441-73f5-b449-7fcdcc798d75"
+}

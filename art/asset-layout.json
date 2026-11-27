@@ -1,0 +1,238 @@
+{
+  "coordinateSystem": "glTF Y-up",
+  "counterY": 0.9,
+  "style": "温暖中世纪柴火厨房",
+  "groups": {
+    "environment": "scene_environment",
+    "worktop": "scene_worktop",
+    "hearth": "stove_hearth",
+    "spatula": "tool_spatula",
+    "ladle": "tool_ladle",
+    "toolTray": "tool_tray"
+  },
+  "wok": {
+    "node": "pot_wok",
+    "origin": [
+      -0.42,
+      0.9,
+      0.02
+    ],
+    "rimY": 1.122,
+    "insideBottomY": 0.97,
+    "insideRadius": 0.282,
+    "woodGripLength": 0.3311
+  },
+  "stockpot": {
+    "node": "pot_stockpot",
+    "origin": [
+      0.43,
+      0.9,
+      -0.13
+    ],
+    "rimY": 1.163,
+    "insideBottomY": 0.963,
+    "insideRadius": 0.223
+  },
+  "fireboxes": {
+    "wok": {
+      "node": "stove_fire_wok",
+      "center": [
+        -0.42,
+        0.685,
+        0.565
+      ],
+      "openingWidth": 0.34,
+      "openingHeight": 0.31,
+      "clearOpeningCenterY": 0.71625,
+      "clearOpeningHeight": 0.2775,
+      "openingFloorY": 0.5775,
+      "openingTopY": 0.855,
+      "firePosition": [
+        -0.42,
+        0.66,
+        0.43
+      ]
+    },
+    "stockpot": {
+      "node": "stove_fire_stockpot",
+      "center": [
+        0.43,
+        0.685,
+        0.565
+      ],
+      "openingWidth": 0.34,
+      "openingHeight": 0.31,
+      "clearOpeningCenterY": 0.71625,
+      "clearOpeningHeight": 0.2775,
+      "openingFloorY": 0.5775,
+      "openingTopY": 0.855,
+      "firePosition": [
+        0.43,
+        0.66,
+        0.43
+      ]
+    }
+  },
+  "servePlate": {
+    "node": "serve_plate",
+    "origin": [
+      1.24,
+      0.9,
+      0.3
+    ],
+    "foodY": 0.965
+  },
+  "tools": {
+    "spatula": {
+      "node": "tool_spatula",
+      "headWidth": 0.144,
+      "length": 0.544,
+      "headCenter": [
+        1.83,
+        0.943,
+        0.01
+      ]
+    },
+    "ladle": {
+      "node": "tool_ladle",
+      "bowlDiameter": 0.154,
+      "length": 0.572,
+      "bowlCenter": [
+        2.08,
+        0.95,
+        -0.015
+      ]
+    },
+    "tray": {
+      "node": "tool_tray",
+      "size": [
+        0.48,
+        0.05,
+        0.65
+      ],
+      "origin": [
+        1.96,
+        0.9,
+        0.22
+      ]
+    }
+  },
+  "ingredients": {
+    "tomato": {
+      "position": [
+        1.4,
+        0.944,
+        -0.45
+      ],
+      "foodBaseY": 0.969,
+      "maxSize": 0.3135,
+      "replaceNode": "food_tomato",
+      "containerNode": "tray_tomato"
+    },
+    "greens": {
+      "position": [
+        1.99,
+        0.903,
+        -0.48
+      ],
+      "foodBaseY": 0.928,
+      "maxSize": 0.3795,
+      "replaceNode": "food_greens",
+      "containerNode": "tray_greens"
+    },
+    "mushroom": {
+      "position": [
+        -1.27,
+        0.904,
+        -0.62
+      ],
+      "foodBaseY": 0.929,
+      "maxSize": 0.297,
+      "replaceNode": "food_mushroom",
+      "containerNode": "tray_mushroom"
+    },
+    "egg": {
+      "position": [
+        -1.46,
+        0.904,
+        -0.6
+      ],
+      "foodBaseY": 0.929,
+      "maxSize": 0.231,
+      "replaceNode": "food_egg",
+      "containerNode": "tray_egg"
+    },
+    "tofu": {
+      "position": [
+        2.5,
+        0.904,
+        -0.4
+      ],
+      "foodBaseY": 0.929,
+      "maxSize": 0.2805,
+      "replaceNode": "food_tofu",
+      "containerNode": "tray_tofu"
+    },
+    "garlic": {
+      "position": [
+        1.64,
+        0.904,
+        0.18
+      ],
+      "foodBaseY": 0.929,
+      "maxSize": 0.18975,
+      "replaceNode": "food_garlic",
+      "containerNode": "tray_garlic"
+    },
+    "oil": {
+      "position": [
+        2.52,
+        0.904,
+        -0.82
+      ],
+      "foodBaseY": 0.904,
+      "maxSize": 0.36,
+      "replaceNode": "food_oil"
+    },
+    "soy": {
+      "position": [
+        2.22,
+        0.904,
+        -0.83
+      ],
+      "foodBaseY": 0.904,
+      "maxSize": 0.29,
+      "replaceNode": "food_soy"
+    },
+    "salt": {
+      "position": [
+        1.92,
+        0.904,
+        -0.83
+      ],
+      "foodBaseY": 0.904,
+      "maxSize": 0.2,
+      "replaceNode": "food_salt"
+    },
+    "pepper": {
+      "position": [
+        2.72,
+        0.904,
+        0.13
+      ],
+      "foodBaseY": 0.904,
+      "maxSize": 0.25,
+      "replaceNode": "food_pepper"
+    },
+    "water": {
+      "position": [
+        -2.65,
+        0.904,
+        -0.76
+      ],
+      "foodBaseY": 0.904,
+      "maxSize": 0.3,
+      "replaceNode": "food_water"
+    }
+  }
+}
