@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-/** 创建完整的墙、顶和地板，在全景加载前承接侧面与上下视野。 */
+/** 创建简化的墙、顶和地板，供房间模型加载期间使用。 */
 export function createRoomSurround(): THREE.Group {
   const root = new THREE.Group()
   root.name = '完整厨房外围'

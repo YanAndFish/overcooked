@@ -3,6 +3,7 @@
 import bpy
 import math
 import random
+import sys
 import json
 from pathlib import Path
 from mathutils import Vector
@@ -11,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art'
 OUT = ROOT / 'public' / 'models'
 TEX = ART / 'textures'
+sys.path.insert(0, str(ART))
+from build_hearth_fuel import FIREBOXES, build_firebox
+from build_linen import add_counter_linen
+from surface_material import bind_surface
+COOKWARE = json.loads((ROOT / 'src/scene/cookware-layout.json').read_text(encoding='utf-8'))
 for folder in (ART, OUT, TEX):
     folder.mkdir(parents=True, exist_ok=True)
 random.seed(127)
@@ -70,9 +76,6 @@ M = {
     'cork': mat('天然软木塞', (0.32, 0.205, 0.09), 0.98),
     'wax': mat('蜂蜡蜡烛', (0.72, 0.47, 0.15), 0.86),
     'dryherb': mat('晾干草药', (0.21, 0.24, 0.065), 0.98),
-    'coal': mat('暗红炭火', (0.38, 0.025, 0.002), 0.88, 0, 0.7),
-    'fire': mat('炉火外焰', (0.95, 0.17, 0.008), 0.5, 0, 2.8),
-    'flameheart': mat('金色火心', (1, 0.55, 0.045), 0.5, 0, 4),
     'sky': mat('傍晚金灰天空', (0.42, 0.43, 0.29), 1, 0, 0.25),
     'distant': mat('庭院远树', (0.10, 0.19, 0.07), 0.98),
     'outside1': mat('夕照树叶', (0.28, 0.37, 0.055), 0.93),
@@ -82,16 +85,8 @@ M = {
     'flower': mat('庭院白花', (0.66, 0.57, 0.33), 0.9),
 }
 
-# 这四种图片各自只描述一块表面的颜色，窗洞和砖缝由实体模型形成。
 for key, surface in [('wood', 'timber'), ('stone', 'limestone'), ('wall', 'plaster'), ('brick', 'brick')]:
-    path = TEX / f'room-{surface}.jpg'
-    image = bpy.data.images.load(str(path), check_existing=True)
-    image.pack()
-    image.filepath = '//textures/' + path.name
-    target = M[key]
-    tex = target.node_tree.nodes.new('ShaderNodeTexImage')
-    tex.image = image
-    target.node_tree.links.new(tex.outputs['Color'], target.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    bind_surface(M[key], surface)
 
 
 # 以错开的浅凹点生成铁面锤痕，并单独保存粗糙度和法线。
@@ -402,6 +397,36 @@ def perforated_cap(name, cx, cz, left, right, back, front, radius, parent):
     return mesh_object(name, vertices, faces, 'stone', parent, 0.004)
 
 
+def stove_supports(ident, parent):
+    """创建三只贴着石沿和锅底的锻铁脚。"""
+    x, _, z = COOKWARE[ident]['origin']
+    supports = group('stove_support_' + ident, parent=parent)
+    # 每组数值是到锅中心的半径、上沿高度和下沿高度。
+    profile = (
+        [(0.325, 0.939, 0.905), (0.279, 0.943, 0.911), (0.224, 0.960, 0.932),
+         (0.190, 0.987, 0.951), (0.175, 0.980, 0.955)]
+        if ident == 'wok' else
+        [(0.325, 0.939, 0.905), (0.251, 0.936, 0.911), (0.209, 0.945, 0.919),
+         (0.173, 0.944, 0.925)]
+    )
+    for i in range(3):
+        angle = math.pi / 6 + i * math.tau / 3
+        ca, sa = math.cos(angle), math.sin(angle)
+        vertices = [
+            (x + ca * radius - sa * offset, height, z + sa * radius + ca * offset)
+            for radius, top, bottom in profile
+            for offset, height in [(-0.019, bottom), (0.019, bottom), (0.019, top), (-0.019, top)]
+        ]
+        faces = [(3, 2, 1, 0)]
+        for row in range(len(profile) - 1):
+            for side in range(4):
+                a = row * 4 + side
+                b = row * 4 + (side + 1) % 4
+                faces.append((a, b, b + 4, a + 4))
+        faces.append(tuple(range(len(vertices) - 4, len(vertices))))
+        mesh_object('柴火炉锻铁承托脚', vertices, faces, 'iron', supports, 0.0025)
+
+
 # 三组背景可分别隐藏，锅具和料碟独立保留。
 environment = group('scene_environment')
 worktop = group('scene_worktop')
@@ -415,7 +440,7 @@ for side in (-1, 1):
     box('粗木案台底梁', (side * 1.97, 0.69, -0.12), (1.86, 0.23, 1.42), 'wood', 0.025, worktop)
 for j in range(6):
     for side in (-1, 1):
-        box(
+        board = box(
             '有接缝的旧木案板',
             (side * 1.97, 0.858, -0.79 + j * 0.255),
             (1.86, 0.084, 0.247),
@@ -423,11 +448,14 @@ for j in range(6):
             0.015,
             worktop,
         )
+        if j == 5 and side == -1:
+            left_edge_board = board
 for x in (-2.60, 2.60):
     box('案台实木脚柱', (x, 0.39, 0.36), (0.15, 0.78, 0.16), 'wood', 0.018, worktop)
     for y in (0.67, 0.80):
         sphere('案台锻铁钉', (x, y, 0.62), (0.012, 0.012, 0.004), 'castiron', worktop, 12)
-box('案台前横梁', (0, 0.46, 0.60), (5.8, 0.10, 0.10), 'wood', 0.018, worktop)
+for side in (-1, 1):
+    box('备料柜前横梁', (side * 1.97, 0.46, 0.60), (1.86, 0.10, 0.10), 'wood', 0.018, worktop)
 box('窗台下方整面灰泥墙', (0, 0.625, -1.06), (6.3, 1.25, 0.18), 'wall', 0.02, environment)
 box('窗上灰泥', (0, 2.95, -1.06), (6.3, 0.54, 0.18), 'wall', 0.02, environment)
 box('左侧石墙', (-2.6, 1.99, -1.06), (1.25, 1.55, 0.18), 'wall', 0.02, environment)
@@ -469,20 +497,6 @@ for x in (-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3):
     box('庭院木篱笆', (x, 1.10, -4.4), (0.045, 0.70, 0.04), 'wood', 0.008, environment)
 for y in (0.94, 1.20):
     box('篱笆横木', (0, y, -4.39), (6.3, 0.04, 0.04), 'wood', 0.006, environment)
-for i in range(14):
-    x = random.uniform(-1.5, 1.5)
-    y = random.uniform(1.05, 1.5)
-    rod('庭院花茎', (x, 0.75, -3.0), (x, y, -3.0), 0.004, 'green', environment)
-    for k in range(5):
-        a = k * math.tau / 5
-        sphere(
-            '庭院小白花',
-            (x + math.cos(a) * 0.025, y + math.sin(a) * 0.025, -2.99),
-            (0.023, 0.023, 0.01),
-            'flower',
-            environment,
-            12,
-        )
 
 
 rod('干草药挂杆', (1.67, 2.28, -0.83), (2.75, 2.28, -0.83), 0.018, 'castiron', environment)
@@ -526,103 +540,51 @@ for x in (-0.42, 0.43):
         )
     for side in (-1, 1):
         box('拱上烧旧砖', (x + side * 0.13, 0.876, 0.52), (0.24, 0.076, 0.15), 'brick', 0.012, hearth)
-perforated_cap('左侧开孔炉顶', -0.42, 0.02, -0.935, 0.005, -0.55, 0.57, 0.183, hearth)
-perforated_cap('右侧开孔炉顶', 0.43, -0.13, 0.005, 0.935, -0.55, 0.57, 0.158, hearth)
+for ident, (left, right) in [('wok', (-0.935, 0.005)), ('stockpot', (0.005, 0.935))]:
+    x, _, z = COOKWARE[ident]['origin']
+    perforated_cap('开孔炉顶', x, z, left, right, -0.55, 0.57, 0.282, hearth)
+    stove_supports(ident, hearth)
 for x in (-0.94, 0.94):
     box('石炉侧壁', (x, 0.71, 0.01), (0.10, 0.40, 1.12), 'stone', 0.022, hearth)
-for x, z, ident in [(-0.42, 0.02, 'wok'), (0.43, -0.13, 'stockpot')]:
-    # 外环沿炉孔咬住石沿，三根锻铁支脚由外环伸向锅底。
-    hole_x = -0.462 if ident == 'wok' else 0.461
-    lathe(
-        '嵌入石沿的窄锻铁圈', (hole_x, 0.925, 0.031),
-        [(0.263, -0.010), (0.288, -0.010), (0.288, 0.004),
-         (0.278, 0.009), (0.263, 0.005), (0.263, -0.010)],
-        'iron', hearth,
-    )
-    for i in range(3):
-        angle = i * math.tau / 3 + 0.45
-        ca, sa = math.cos(angle), math.sin(angle)
-        r = 0.18 if ident == 'wok' else 0.19
-        top = 0.998 if ident == 'wok' else 0.961
-        curve(
-            '柴火炉锻铁承托脚',
-            [
-                (hole_x + ca * 0.293, 0.930, 0.031 + sa * 0.293),
-                (hole_x + ca * 0.263, 0.950, 0.031 + sa * 0.263),
-                (x + ca * r, top, z + sa * r),
-            ],
-            0.016,
-            'iron',
-            hearth,
-        )
+for x, ident in [(-0.42, 'wok'), (0.43, 'stockpot')]:
     fire = group('stove_fire_' + ident, (x, 0.685, 0.565), hearth)
-    fire['opening_width'] = 0.34
+    fire['opening_width'] = 0.44
     fire['opening_height'] = 0.31
-    for j in range(6):
-        dx = random.uniform(-0.12, 0.12)
-        dz = random.uniform(0.26, 0.46)
-        sphere('红炭', (x + dx, 0.575, dz), (0.045, 0.018, 0.033), 'coal', fire, 12)
-    for j in range(3):
-        rod(
-            '炉膛交错柴木',
-            (x - 0.115, 0.59 + j * 0.025, 0.29 + j * 0.02),
-            (x + 0.115, 0.60 + j * 0.025, 0.43 - j * 0.035),
-            0.025,
-            'bark',
-            fire,
-            12,
-        )
-    for j in range(7):
-        flame = sphere(
-            '炉内橙黄火舌',
-            (
-                x + random.uniform(-0.11, 0.11),
-                0.65 + random.uniform(0, 0.07),
-                0.34 + random.uniform(-0.04, 0.08),
-            ),
-            (0.017, 0.055 + random.random() * 0.03, 0.018),
-            'fire' if j % 2 else 'flameheart',
-            fire,
-            12,
-        )
+    origin = build_firebox(fire, ident)
+    group('stove_flame_origin_' + ident, origin, fire)
 
-# 两口锅均为厚壁黑铁，锅内留空供运行时烹饪。
-wok = group('pot_wok', (-0.42, 0.90, 0.02))
-wok['rim_y'] = 1.122
-wok['bottom_y'] = 0.970
-outer = lathe(
-    '宽浅黑铁炒锅',
-    (-0.42, 0.90, 0.02),
-    [
-        (0, 0.055),
-        (0.115, 0.055),
-        (0.17, 0.078),
-        (0.23, 0.125),
-        (0.282, 0.18),
-        (0.307, 0.219),
-        (0.300, 0.227),
-        (0.278, 0.191),
-        (0.225, 0.14),
-        (0.165, 0.095),
-        (0.11, 0.070),
-        (0, 0.070),
-    ],
-    'iron',
-    wok,
-)
-outer.data.materials.append(M['inside'])
-for polygon in outer.data.polygons:
-    if polygon.index // 64 >= 6:
+def pot_shell(ident, name, rim_name):
+    """按共用剖面创建中空锅身和口沿，返回位于局部原点的锅具组。"""
+    shape = COOKWARE[ident]
+    pot = group('pot_' + ident)
+    radius, height, tube = shape['rim']
+    pot['rim_y'] = shape['origin'][1] + height
+    pot['bottom_y'] = shape['origin'][1] + shape['inner'][0][1]
+    inner = shape['inner'][::-1]
+    inner_start = len(shape['outer'])
+    if shape['outer'][-1] == inner[0]:
+        inner = inner[1:]
+        inner_start -= 1
+    profile = shape['outer'] + inner
+    shell = lathe(name, (0, 0, 0), profile, 'iron', pot)
+    shell.data.materials.append(M['inside'])
+    for polygon in shell.data.polygons:
+        if polygon.index // 64 < inner_start:
+            continue
         polygon.material_index = 1
-        # 锅底使用平面 UV，中心不会出现放射状的法线接缝。
+        # 锅底使用平面 UV，以免中心出现放射状接缝。
         for loop in polygon.loop_indices:
-            vertex = outer.data.vertices[outer.data.loops[loop].vertex_index].co
-            outer.data.uv_layers.active.data[loop].uv = (
-                (vertex.x + 0.42) / 0.62 + 0.5,
-                (-vertex.y - 0.02) / 0.62 + 0.5,
+            vertex = shell.data.vertices[shell.data.loops[loop].vertex_index].co
+            shell.data.uv_layers.active.data[loop].uv = (
+                vertex.x / (2 * (radius + tube)) + 0.5,
+                -vertex.y / (2 * (radius + tube)) + 0.5,
             )
-torus('炒锅厚铁口沿', (-0.42, 1.122, 0.02), 0.303, 0.008, 'rim', wok)
-rod('炒锅锻铁柄颈', (-0.64, 1.075, 0.19), (-0.7632, 1.09579, 0.2978), 0.0231, 'rim', wok)
+    torus(rim_name, (0, height, 0), radius, tube, 'rim', pot)
+    return pot
+
+
+wok = pot_shell('wok', '宽浅黑铁炒锅', '炒锅厚铁口沿')
+rod('炒锅锻铁柄颈', (-0.22, 0.175, 0.17), (-0.3432, 0.19579, 0.2778), 0.0231, 'rim', wok)
 handle_profile = [
     (0, 0),
     (0.027, 0),
@@ -644,85 +606,39 @@ handle = lathe(
     'handle',
     segments=48,
 )
-a = Vector(co((-0.7555, 1.09425, 0.2901)))
-b = Vector(co((-0.9942, 1.11735, 0.5057)))
+a = Vector(co((-0.3355, 0.19425, 0.2701)))
+b = Vector(co((-0.5742, 0.21735, 0.4857)))
 handle.location = a
 handle.rotation_euler = (b - a).to_track_quat('Z', 'Y').to_euler()
 finish(handle, handle.name, parent=wok)
-for x, z in [(-0.7016, 0.2516), (-0.7555, 0.2978)]:
-    sphere('铁柄铆钉', (x, 1.11581, z), (0.00693, 0.00308, 0.00693), 'rim', wok, 12)
+for x, z in [(-0.2816, 0.2316), (-0.3355, 0.2778)]:
+    sphere('铁柄铆钉', (x, 0.21581, z), (0.00693, 0.00308, 0.00693), 'rim', wok, 12)
 curve(
     '炒锅辅助小耳',
-    [(-0.20, 1.08, -0.14), (-0.12, 1.11, -0.22), (-0.18, 1.12, -0.29), (-0.28, 1.09, -0.25)],
+    [(0.22, 0.18, -0.16), (0.30, 0.21, -0.24), (0.24, 0.22, -0.31), (0.14, 0.19, -0.27)],
     0.013,
     'rim',
     wok,
 )
-stock = group('pot_stockpot', (0.43, 0.90, -0.13))
-stock['rim_y'] = 1.163
-stock['bottom_y'] = 0.963
-pot = lathe(
-    '双耳厚壁黑铁汤锅',
-    (0.43, 0.90, -0.13),
-    [
-        (0, 0.05),
-        (0.20, 0.05),
-        (0.231, 0.066),
-        (0.236, 0.25),
-        (0.232, 0.264),
-        (0.223, 0.264),
-        (0.223, 0.075),
-        (0.195, 0.063),
-        (0, 0.063),
-    ],
-    'iron',
-    stock,
-)
-pot.data.materials.append(M['inside'])
-for polygon in pot.data.polygons:
-    if polygon.index // 64 >= 5:
-        polygon.material_index = 1
-        for loop in polygon.loop_indices:
-            vertex = pot.data.vertices[pot.data.loops[loop].vertex_index].co
-            pot.data.uv_layers.active.data[loop].uv = (
-                (vertex.x - 0.43) / 0.48 + 0.5,
-                (-vertex.y + 0.13) / 0.48 + 0.5,
-            )
-torus('汤锅厚铁口沿', (0.43, 1.163, -0.13), 0.231, 0.008, 'rim', stock)
-torus('汤锅下缘', (0.43, 0.964, -0.13), 0.222, 0.005, 'rim', stock)
+wok.location = co(COOKWARE['wok']['origin'])
+
+stock = pot_shell('stockpot', '双耳厚壁黑铁汤锅', '汤锅厚铁口沿')
+torus('汤锅下缘', (0, 0.064, 0), 0.222, 0.005, 'rim', stock)
 for side in (-1, 1):
-    x = 0.43 + side * 0.225
+    x = side * 0.225
     curve(
         '汤锅锻铁双耳',
-        [(x, 1.105, -0.22), (x + side * 0.105, 1.12, -0.22), (x + side * 0.12, 1.12, -0.04), (x, 1.105, -0.04)],
+        [(x, 0.205, -0.09), (x + side * 0.105, 0.22, -0.09),
+         (x + side * 0.12, 0.22, 0.09), (x, 0.205, 0.09)],
         0.017,
         'rim',
         stock,
     )
-    for z in (-0.21, -0.05):
-        sphere('汤锅耳柄铆钉', (x, 1.12, z), (0.010, 0.010, 0.010), 'rim', stock, 12)
+    for z in (-0.08, 0.08):
+        sphere('汤锅耳柄铆钉', (x, 0.22, z), (0.010, 0.010, 0.010), 'rim', stock, 12)
+stock.location = co(COOKWARE['stockpot']['origin'])
 
-# 亚麻布由起伏网格形成，在案台前侧自然下垂。
-vertices = []
-faces = []
-for i in range(20):
-    for j in range(18):
-        x = -1.40 + i * 0.018
-        z = 0.11 + j * 0.033
-        y = 0.905 + 0.005 * math.sin(i * 0.7 + j * 0.4) - max(0, z - 0.47) * 0.8
-        vertices.append((x, y, z))
-for i in range(19):
-    for j in range(17):
-        a = i * 18 + j
-        faces.append((a, a + 18, a + 19, a + 1))
-mesh_object('垂在台边的亚麻布', vertices, faces, 'linen', worktop)
-for i in (2, 3, 16, 17):
-    pts = []
-    for j in range(18):
-        z = 0.11 + j * 0.033
-        y = 0.910 + 0.005 * math.sin(i * 0.7 + j * 0.4) - max(0, z - 0.47) * 0.8
-        pts.append((-1.40 + i * 0.018, y, z))
-    curve('亚麻布深色织条', pts, 0.0017, 'blue', worktop)
+add_counter_linen(worktop, left_edge_board)
 
 # 备料区：交互组与食物几何分离，替换精模时保留容器。
 layout = {}
@@ -1221,41 +1137,41 @@ layout_document = {
     },
     'wok': {
         'node': 'pot_wok',
-        'origin': [-0.42, 0.90, 0.02],
-        'rimY': 1.122,
-        'insideBottomY': 0.970,
-        'insideRadius': 0.282,
+        'origin': COOKWARE['wok']['origin'],
+        'rimY': round(wok['rim_y'], 4),
+        'insideBottomY': round(wok['bottom_y'], 4),
+        'insideRadius': COOKWARE['wok']['rim'][0] - COOKWARE['wok']['rim'][2],
         'woodGripLength': 0.3311,
     },
     'stockpot': {
         'node': 'pot_stockpot',
-        'origin': [0.43, 0.90, -0.13],
-        'rimY': 1.163,
-        'insideBottomY': 0.963,
-        'insideRadius': 0.223,
+        'origin': COOKWARE['stockpot']['origin'],
+        'rimY': round(stock['rim_y'], 4),
+        'insideBottomY': round(stock['bottom_y'], 4),
+        'insideRadius': COOKWARE['stockpot']['rim'][0] - COOKWARE['stockpot']['rim'][2],
     },
     'fireboxes': {
         'wok': {
             'node': 'stove_fire_wok',
-            'center': [-0.42, 0.685, 0.565],
-            'openingWidth': 0.34,
+            'center': [-0.462, 0.621, 0.56],
+            'openingWidth': 0.44,
             'openingHeight': 0.31,
-            'clearOpeningCenterY': 0.71625,
-            'clearOpeningHeight': 0.2775,
-            'openingFloorY': 0.5775,
-            'openingTopY': 0.855,
-            'firePosition': [-0.42, 0.66, 0.43],
+            'clearOpeningCenterY': 0.621,
+            'clearOpeningHeight': 0.31,
+            'openingFloorY': 0.466,
+            'openingTopY': 0.776,
+            'firePosition': FIREBOXES['wok'],
         },
         'stockpot': {
             'node': 'stove_fire_stockpot',
-            'center': [0.43, 0.685, 0.565],
-            'openingWidth': 0.34,
+            'center': [0.461, 0.624, 0.56],
+            'openingWidth': 0.44,
             'openingHeight': 0.31,
-            'clearOpeningCenterY': 0.71625,
-            'clearOpeningHeight': 0.2775,
-            'openingFloorY': 0.5775,
-            'openingTopY': 0.855,
-            'firePosition': [0.43, 0.66, 0.43],
+            'clearOpeningCenterY': 0.624,
+            'clearOpeningHeight': 0.31,
+            'openingFloorY': 0.469,
+            'openingTopY': 0.779,
+            'firePosition': FIREBOXES['stockpot'],
         },
     },
     'servePlate': {'node': 'serve_plate', 'origin': [1.24, 0.90, 0.30], 'foodY': 0.965},

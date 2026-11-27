@@ -1,9 +1,9 @@
 {
-  "glbBytes": 5157732,
-  "nodes": 96,
-  "meshes": 63,
-  "triangles": 119158,
-  "embeddedImages": 8,
+  "glbBytes": 8233868,
+  "nodes": 98,
+  "meshes": 61,
+  "triangles": 126704,
+  "embeddedImages": 17,
   "requiredNodesPresent": [
     "pot_wok",
     "pot_stockpot",
@@ -22,6 +22,8 @@
     "scene_environment",
     "scene_worktop",
     "stove_hearth",
+    "stove_support_wok",
+    "stove_support_stockpot",
     "stove_fire_wok",
     "stove_fire_stockpot",
     "tool_spatula",
@@ -44,36 +46,36 @@
   "anchors": {
     "pot_wok": {
       "origin": [
-        -0.42,
-        0.9,
-        0.02
+        -0.462,
+        0.89,
+        0.031
       ],
       "boundsMin": [
-        -1.02286,
-        0.955,
-        -0.30424
+        -1.06486,
+        0.945,
+        -0.29324
       ],
       "boundsMax": [
-        -0.10728,
-        1.14869,
-        0.5358
+        -0.14928,
+        1.13869,
+        0.5468
       ]
     },
     "pot_stockpot": {
       "origin": [
-        0.43,
-        0.9,
-        -0.13
+        0.461,
+        0.89,
+        0.031
       ],
       "boundsMin": [
-        0.03803,
-        0.95,
-        -0.369
+        0.06903,
+        0.94,
+        -0.208
       ],
       "boundsMax": [
-        0.82197,
-        1.17061,
-        0.109
+        0.85297,
+        1.16061,
+        0.27
       ]
     },
     "serve_plate": {
@@ -311,7 +313,7 @@
       "boundsMax": [
         2.9,
         0.975,
-        0.67204
+        0.65735
       ]
     },
     "stove_hearth": {
@@ -322,13 +324,47 @@
       ],
       "boundsMin": [
         -0.99,
-        0.5,
+        0.45669,
         -0.56
       ],
       "boundsMax": [
         0.99,
-        1.01243,
+        0.98624,
         0.595
+      ]
+    },
+    "stove_support_wok": {
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "boundsMin": [
+        -0.75196,
+        0.90532,
+        -0.294
+      ],
+      "boundsMax": [
+        -0.17204,
+        0.98624,
+        0.20895
+      ]
+    },
+    "stove_support_stockpot": {
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "boundsMin": [
+        0.17104,
+        0.9052,
+        -0.294
+      ],
+      "boundsMax": [
+        0.75096,
+        0.945,
+        0.20895
       ]
     },
     "stove_fire_wok": {
@@ -338,14 +374,14 @@
         0.565
       ],
       "boundsMin": [
-        -0.56707,
-        0.557,
-        0.21793
+        -0.68715,
+        0.45669,
+        0.08103
       ],
       "boundsMax": [
-        -0.26123,
-        0.77978,
-        0.47919
+        -0.23612,
+        0.778,
+        0.56179
       ]
     },
     "stove_fire_stockpot": {
@@ -355,14 +391,14 @@
         0.565
       ],
       "boundsMin": [
-        0.26518,
-        0.557,
-        0.21793
+        0.23519,
+        0.46431,
+        0.08114
       ],
       "boundsMax": [
-        0.58877,
-        0.78568,
-        0.47919
+        0.68699,
+        0.778,
+        0.56118
       ]
     },
     "tool_spatula": {
@@ -441,11 +477,11 @@
   "printedLabelsAbsent": true,
   "sourceBlend": {
     "path": "art/window-wok-kitchen.blend",
-    "bytes": 1563440,
+    "bytes": 4129779,
     "actualOpen": "已通过",
     "blender": "5.2.1 LTS",
-    "objects": 461,
-    "packedImages": 8,
+    "objects": 366,
+    "packedImages": 17,
     "editablePotChildren": {
       "pot_wok": 7,
       "pot_stockpot": 9

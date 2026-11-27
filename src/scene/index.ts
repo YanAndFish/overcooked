@@ -1,16 +1,20 @@
 import type { DishResult, IngredientId, KitchenView, MarketFoodId, PotId, PotView } from '../shared'
+import type { BrothSurface } from './broth'
 import type { DishGraphics } from './dish'
+import type { HearthFire } from './fire'
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { marketFoodIds } from '../shared'
+import { createBrothSurface } from './broth'
 import { constrainLook, frameKitchenCamera, LOOK_LIMITS, lookSensitivity, renderPixelRatio } from './camera'
+import { COOKWARE, potInteriorRadius } from './cookware'
+import { lightKitchen, lightWallCandles } from './daylight'
 import { createDishGraphics, setDishScorch } from './dish'
-import { createFlameGeometry } from './fire'
+import { createHearthFire } from './fire'
 import { createMarketCut, createMarketWhole, isMarketFood } from './market'
 import { ageCookware, ripenTomato } from './materials'
 import { createRoomSurround } from './surround'
-import { createFallbackTool, placeCookingTool } from './tools'
+import { createFallbackTool, placeCookingTool, STIR_DURATION, updateCookingToolPose } from './tools'
 
 /** 三维厨房向游戏层发送的操作。 */
 export interface KitchenHandlers {
@@ -62,18 +66,12 @@ interface PotGraphics {
   cookingProgress: number
   /** 盛出前食材焦黑的程度。 */
   scorch: number
-  /** 锅中的汤或油。 */
-  liquid: THREE.Mesh<THREE.CircleGeometry, THREE.MeshPhysicalMaterial>
+  /** 锅中的汤面和油膜。 */
+  broth: BrothSurface
   /** 沸腾时出现的气泡。 */
   bubbles: THREE.Mesh[]
-  /** 锅下的火苗。 */
-  flames: THREE.Mesh[]
-  /** 炉膛里随热气上升的火星。 */
-  sparks: THREE.Mesh[]
-  /** 火舌扎进木柴处的世界高度。 */
-  fireBaseY: number
-  /** 火苗照亮锅底的灯。 */
-  firelight: THREE.PointLight
+  /** 锅下的炉火、炭火和火星。 */
+  fire: HearthFire
   /** 选中锅具时出现的细亮圈。 */
   selection: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>
   /** 翻炒时可见的木铲。 */
@@ -119,6 +117,7 @@ interface FallingFood {
 }
 
 const POT_IDS: PotId[] = ['wok', 'stockpot']
+const STIR_FRY_DISH_Y = COOKWARE.wok.foodY - 0.005
 const INGREDIENT_IDS: IngredientId[] = [
   'tomato',
   'egg',
@@ -343,55 +342,87 @@ function createSteamTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas)
 }
 
+/** 让实际炉孔内的石面接收对应火口的反射光。 */
+function receiveHearthBounce(range: THREE.Object3D, strength: THREE.Vector2): void {
+  const centers = POT_IDS.map((id) => {
+    const [x, , z] = COOKWARE[id].origin
+    return new THREE.Vector2(x, z)
+  })
+  const surfaces = new Set<THREE.MeshStandardMaterial>()
+  range.traverse((object) => {
+    if (!(object instanceof THREE.Mesh))
+      return
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
+    for (const surface of materials) {
+      if (surface instanceof THREE.MeshStandardMaterial)
+        surfaces.add(surface)
+    }
+  })
+  for (const surface of surfaces) {
+    surface.onBeforeCompile = (shader) => {
+      shader.uniforms.hearthStrength = { value: strength }
+      shader.uniforms.hearthCenters = { value: centers }
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 hearthStone;')
+        .replace('#include <worldpos_vertex>', /* glsl */ `
+          #include <worldpos_vertex>
+          hearthStone = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        `)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', /* glsl */ `
+          #include <common>
+          uniform vec2 hearthStrength;
+          uniform vec2 hearthCenters[2];
+          varying vec3 hearthStone;
+
+          float hearthBounceAt(vec2 offset) {
+            vec2 fromFire = (offset - vec2(0.018, 0.104)) * vec2(6.4, 7.1);
+            float bowl = 1.0 - smoothstep(0.213, 0.290, length(offset));
+            return bowl * (0.19 + 0.81 * exp(-dot(fromFire, fromFire)));
+          }
+        `)
+        .replace('#include <lights_fragment_end>', /* glsl */ `
+          #include <lights_fragment_end>
+          float cavity = smoothstep(0.790, 0.803, hearthStone.y) * (1.0 - smoothstep(0.854, 0.912, hearthStone.y));
+          float left = hearthBounceAt(hearthStone.xz - hearthCenters[0]);
+          float right = hearthBounceAt(hearthStone.xz - hearthCenters[1]);
+          float heat = dot(hearthStrength, vec2(left, right));
+          vec3 stoneNormal = transformDirectionByInverseViewMatrix(normal, viewMatrix);
+          float exposure = 0.54 + 0.46 * saturate(stoneNormal.y);
+          vec3 warmBounce = vec3(0.92, 0.318, 0.094) * (heat * cavity * exposure);
+          reflectedLight.indirectDiffuse += warmBounce * mix(diffuseColor.rgb, vec3(0.105, 0.084, 0.062), 0.30);
+        `)
+    }
+    surface.customProgramCacheKey = () => 'hearth-stone-bounce'
+    surface.needsUpdate = true
+  }
+}
+
 /** 创建锅内液体、火苗和蒸汽，让烹饪状态在三维画面中可见。 */
-function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Texture): PotGraphics {
+function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Texture, model?: THREE.Object3D): PotGraphics {
   const root = new THREE.Group()
-  const position = new THREE.Vector3(id === 'wok'
-    ? -0.42
-    : 0.43, 0.9, id === 'wok'
-    ? 0.02
-    : -0.13)
-  root.position.copy(position)
+  const shape = COOKWARE[id]
+  const position = model?.getWorldPosition(root.position) ?? root.position.fromArray(shape.origin)
   scene.add(root)
-  const radius = id === 'wok'
-    ? 0.225
-    : 0.183
-  const foodHeight = id === 'wok'
-    ? 0.15
-    : 0.245
+  const { foodRadius: radius, foodY: foodHeight } = shape
   const food = new THREE.Group()
   food.position.y = foodHeight
   root.add(food)
-  const liquid = new THREE.Mesh(
-    new THREE.CircleGeometry(radius * (id === 'stockpot'
-      ? 1.16
-      : 1.05), 56),
-    new THREE.MeshPhysicalMaterial({
-      color: '#eab768',
-      roughness: 0.19,
-      metalness: 0.07,
-      transparent: true,
-      opacity: 0.7,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.14,
-      side: THREE.DoubleSide,
-    }),
-  )
-  liquid.rotation.x = -Math.PI / 2
-  liquid.position.y = foodHeight - 0.014
-  liquid.receiveShadow = true
-  liquid.visible = false
-  root.add(liquid)
+  const broth = createBrothSurface()
+  broth.mesh.position.y = shape.liquidY
+  root.add(broth.mesh)
   const bubbles: THREE.Mesh[] = []
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 12; i++) {
     const bubble = new THREE.Mesh(
-      new THREE.SphereGeometry(0.012, 7, 5),
+      new THREE.SphereGeometry(0.008, 7, 5),
       new THREE.MeshPhysicalMaterial({
-        color: '#fff1cf',
-        roughness: 0.12,
+        color: '#d2be96',
+        roughness: 0.17,
         transparent: true,
-        opacity: 0.45,
-        metalness: 0.1,
+        opacity: 0.36,
+        depthWrite: false,
       }),
     )
     bubble.scale.y = 0.45
@@ -399,45 +430,11 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     root.add(bubble)
     bubbles.push(bubble)
   }
-  const flames: THREE.Mesh[] = []
-  const flameGeometry = createFlameGeometry()
-  for (let i = 0; i < 14; i++) {
-    const flame = new THREE.Mesh(
-      flameGeometry,
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        blending: THREE.NormalBlending,
-        transparent: true,
-        opacity: 0.68,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-      }),
-    )
-    flame.position.set(Math.sin(i * 2.4) * 0.105, -0.28, 0.455 - position.z + Math.cos(i * 2.4) * 0.025)
-    flame.scale.set(0.023, 0.14, 0.023)
-    flame.rotation.y = i * 2.4
-    root.add(flame)
-    flames.push(flame)
-  }
-  const firelight = new THREE.PointLight('#ff8c35', 0, 0.85, 2)
-  firelight.position.set(0, -0.21, 0.43 - position.z)
-  root.add(firelight)
-  const sparks: THREE.Mesh[] = []
-  for (let i = 0; i < 6; i++) {
-    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 5, 4), new THREE.MeshBasicMaterial({
-      color: '#ffc66a',
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-    }))
-    root.add(spark)
-    sparks.push(spark)
-  }
+  const fire = createHearthFire(id)
+  scene.add(fire.root)
+  const [rimRadius, rimY, rimTube] = shape.rim
   const selection = new THREE.Mesh(
-    new THREE.TorusGeometry(id === 'wok'
-      ? 0.305
-      : 0.255, 0.004, 6, 72),
+    new THREE.TorusGeometry(rimRadius, 0.0025, 6, 72),
     new THREE.MeshBasicMaterial({
       color: '#e8b663',
       transparent: true,
@@ -446,15 +443,12 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     }),
   )
   selection.rotation.x = -Math.PI / 2
-  selection.position.y = id === 'wok'
-    ? 0.208
-    : 0.238
+  selection.position.y = rimY + rimTube + 0.003
   root.add(selection)
   const paddle = createPaddle(id)
-  paddle.position.y = foodHeight + 0.02
   root.add(paddle)
   const steam = new THREE.Group()
-  steam.position.y = foodHeight
+  steam.position.y = rimY - 0.02
   root.add(steam)
   const wisps: PotGraphics['wisps'] = []
   for (let i = 0; i < 22; i++) {
@@ -478,12 +472,9 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     ingredients: {},
     cookingProgress: 0,
     scorch: 0,
-    liquid,
+    broth,
     bubbles,
-    flames,
-    sparks,
-    fireBaseY: 0.62,
-    firelight,
+    fire,
     selection,
     paddle,
     stirring: 0,
@@ -575,29 +566,21 @@ function createFallbackKitchen(scene: THREE.Scene): THREE.Group {
   }
   for (const id of POT_IDS) {
     const pot = new THREE.Group()
+    const shape = COOKWARE[id]
     pot.name = `pot_${id}`
-    pot.position.set(id === 'wok'
-      ? -0.42
-      : 0.43, 0.9, id === 'wok'
-      ? 0.02
-      : -0.13)
-    const body = id === 'wok'
-      ? new THREE.Mesh(new THREE.SphereGeometry(0.3, 36, 18, 0, TAU, Math.PI / 2, Math.PI / 2), black)
-      : new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.22, 0.18, 36, 1, true), metal)
+    pot.position.fromArray(shape.origin)
+    const profile = shape.outer.concat([...shape.inner].reverse()).map(([radius, y]) => new THREE.Vector2(radius, y))
+    const bodyMaterial = id === 'wok'
+      ? black
+      : metal
+    const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), bodyMaterial)
     if (id === 'wok') {
-      body.scale.y = 0.47
-      body.position.y = 0.2
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.032, 0.34, 12), wood)
       handle.rotation.z = Math.PI / 2
       handle.position.set(-0.43, 0.21, 0)
       pot.add(handle)
     }
     else {
-      body.position.y = 0.14
-      const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.22, 36), black)
-      bottom.rotation.x = -Math.PI / 2
-      bottom.position.y = 0.05
-      pot.add(bottom)
       for (const side of [-1, 1]) {
         const handle = new THREE.Mesh(new THREE.TorusGeometry(0.067, 0.016, 8, 18, Math.PI), metal)
         handle.rotation.set(Math.PI / 2, 0, side < 0
@@ -608,15 +591,10 @@ function createFallbackKitchen(scene: THREE.Scene): THREE.Group {
       }
     }
     pot.add(body)
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(id === 'wok'
-      ? 0.3
-      : 0.245, 0.011, 8, 64), id === 'wok'
-      ? black
-      : metal)
+    const [rimRadius, rimY, rimTube] = shape.rim
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(rimRadius, rimTube, 8, 64), bodyMaterial)
     rim.rotation.x = Math.PI / 2
-    rim.position.y = id === 'wok'
-      ? 0.2
-      : 0.23
+    rim.position.y = rimY
     pot.add(rim)
     kitchen.add(pot)
   }
@@ -694,39 +672,10 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   scene.add(surround)
   scene.background = new THREE.Color('#cbdeda')
   scene.fog = new THREE.Fog('#d2dfda', 7, 20)
-  const reflectionRoom = new RoomEnvironment()
-  const reflectionGenerator = new THREE.PMREMGenerator(renderer)
-  const reflection = reflectionGenerator.fromScene(reflectionRoom, 0.045)
-  scene.environment = reflection.texture
-  scene.environmentIntensity = 0.24
-  reflectionGenerator.dispose()
-  reflectionRoom.dispose()
+  const lighting = lightKitchen(scene, renderer, touchDevice)
   const camera = new THREE.PerspectiveCamera(55, 1, 0.04, 35)
   camera.rotation.order = 'YXZ'
   scene.add(camera)
-  const hemisphere = new THREE.HemisphereLight('#ffeac7', '#51402d', 1.25)
-  scene.add(hemisphere)
-  const sunlight = new THREE.DirectionalLight('#ffe0a7', 3.25)
-  sunlight.position.set(-2.6, 4.8, -1.5)
-  sunlight.target.position.set(0, 0.7, -0.15)
-  sunlight.castShadow = true
-  sunlight.shadow.mapSize.set(touchDevice ? 1024 : 2048, touchDevice ? 1024 : 2048)
-  sunlight.shadow.camera.left = -3.2
-  sunlight.shadow.camera.right = 3.2
-  sunlight.shadow.camera.top = 3.2
-  sunlight.shadow.camera.bottom = -3.2
-  sunlight.shadow.camera.near = 0.1
-  sunlight.shadow.camera.far = 12
-  sunlight.shadow.normalBias = 0.012
-  sunlight.shadow.bias = -0.0001
-  sunlight.shadow.radius = 4
-  scene.add(sunlight, sunlight.target)
-  const fill = new THREE.DirectionalLight('#dbe9e4', 0.65)
-  fill.position.set(3.5, 2.4, 1.5)
-  scene.add(fill)
-  const windowLight = new THREE.PointLight('#ffe9bc', 2.4, 5, 2)
-  windowLight.position.set(-1.6, 2.3, -0.65)
-  scene.add(windowLight)
   let kitchen: THREE.Object3D
   try {
     const gltf = await new GLTFLoader().loadAsync('/models/kitchen.glb')
@@ -737,6 +686,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   catch {
     kitchen = createFallbackKitchen(scene)
   }
+  const releaseLights = await lighting
   ageCookware(kitchen)
   kitchen.traverse((object) => {
     if (object.name.includes('炉火外焰') || object.name.includes('金色火心'))
@@ -753,6 +703,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   })
   const marketSources = new Map<MarketFoodId, THREE.Object3D>()
   const retiredMarketSources: THREE.Object3D[] = []
+  const hearthBounce = new THREE.Vector2()
   let interiorRoot: THREE.Group | null = null
   const placements: Partial<Record<IngredientId, [number, number, number]>> = {
     egg: [-1.46, 0.904, -0.4],
@@ -837,15 +788,11 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
 
   const steamTexture = createSteamTexture()
   const pots: Record<PotId, PotGraphics> = {
-    wok: createPotGraphics('wok', scene, steamTexture),
-    stockpot: createPotGraphics('stockpot', scene, steamTexture),
+    wok: createPotGraphics('wok', scene, steamTexture, kitchen.getObjectByName('pot_wok')),
+    stockpot: createPotGraphics('stockpot', scene, steamTexture, kitchen.getObjectByName('pot_stockpot')),
   }
-  for (const id of POT_IDS) {
-    const model = kitchen.getObjectByName(`pot_${id}`)
-    const rim = Number(model?.userData.rim_y)
-    if (Number.isFinite(rim))
-      pots[id].selection.position.y = rim - pots[id].position.y + 0.003
-  }
+  for (const id of POT_IDS)
+    pots[id].fire.align(kitchen, false)
   for (const [index, id] of marketFoodIds.entries()) {
     const pick = new THREE.Group()
     pick.name = `pick_${id}`
@@ -885,15 +832,20 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     }
   })
   for (const id of POT_IDS) {
+    const model = kitchen.getObjectByName(`pot_${id}`)
+    if (model) {
+      model.userData.pot = id
+      hitTargets.push(model)
+    }
+    const [rimRadius, rimY, rimTube] = COOKWARE[id].rim
+    const bottomY = COOKWARE[id].outer[0][1]
+    const topY = rimY + rimTube + 0.02
     const hit = new THREE.Mesh(
-      new THREE.CylinderGeometry(id === 'wok'
-        ? 0.34
-        : 0.28, id === 'wok'
-        ? 0.34
-        : 0.28, 0.26, 24),
+      new THREE.CylinderGeometry(rimRadius + rimTube, rimRadius + rimTube, topY - bottomY, 36),
       new THREE.MeshBasicMaterial({ visible: false }),
     )
-    hit.position.copy(pots[id].position).add(new THREE.Vector3(0, 0.16, 0))
+    hit.position.copy(pots[id].position)
+    hit.position.y += (bottomY + topY) / 2
     hit.userData.pot = id
     scene.add(hit)
     hitTargets.push(hit)
@@ -1049,21 +1001,34 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   let pointerKind = touchDevice ? 'touch' : 'mouse'
   let mousePresent = false
   const mousePosition = new THREE.Vector2()
+  const pourHint = document.getElementById('pour-hint')
 
   /** 将命中目标交给原生鼠标样式，触摸时清除鼠标状态。 */
   function paintCursor(carried: IngredientId | null | undefined = lastHeld): void {
-    if (pointerKind === 'touch') {
-      if (canvas.dataset.cursor)
-        delete canvas.dataset.cursor
-      return
-    }
-    canvas.dataset.cursor = drag
+    const action = drag && drag.distance > 7
       ? 'drag'
       : hoverTarget?.ingredient
         ? 'pick'
         : hoverTarget?.pot
           ? carried ? 'pour' : 'pot'
           : 'look'
+    if (pointerKind === 'touch') {
+      delete canvas.dataset.cursor
+    }
+    else if (canvas.dataset.cursor !== action) {
+      canvas.dataset.cursor = action
+    }
+    if (pourHint) {
+      pourHint.hidden = pointerKind === 'touch' || action !== 'pour' || !mousePresent || Boolean(drag)
+      if (!pourHint.hidden) {
+        const label = hoverTarget?.pot === 'wok'
+          ? '放入炒锅'
+          : '放入汤锅'
+        if (pourHint.textContent !== label)
+          pourHint.textContent = label
+        pourHint.style.transform = `translate(${Math.min(mousePosition.x + 15, window.innerWidth - 89)}px, ${Math.min(mousePosition.y + 20, window.innerHeight - 31)}px)`
+      }
+    }
   }
 
   let viewportWidth = 0
@@ -1344,6 +1309,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       for (const id of POT_IDS) {
         const pot = pots[id]
         const state = view[id]
+        const liquid = pot.broth.mesh
         const key = JSON.stringify(state.contents)
         if (key !== pot.contentKey) {
           pot.contentKey = key
@@ -1359,7 +1325,6 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         pot.selection.material.opacity = 0.16 + Math.sin(elapsed * 2) * 0.035
         const water = Math.max(0, state.water)
         const oil = state.contents.oil ?? 0
-        const soy = state.contents.soy ?? 0
         const signatureVisible = id === 'wok' && signatureInPot !== null
           && state.progress >= 0.7 && (state.contents.tomato ?? 0) > 0 && (state.contents.egg ?? 0) > 0
           && SOLID_IDS.every(ingredient => ingredient === 'tomato' || ingredient === 'egg' || !(state.contents[ingredient] ?? 0))
@@ -1371,30 +1336,25 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
           signatureInPot.root.visible = signatureVisible
           const portion = Math.min(1.07, Math.sqrt(((state.contents.tomato ?? 0) + (state.contents.egg ?? 0)) / 2))
           signatureInPot.root.scale.setScalar(signatureInPot.fittedScale * Math.max(0.82, portion))
-          signatureInPot.root.position.y = pot.foodHeight - 0.025 + (pot.stirring > 0
+          signatureInPot.root.position.y = STIR_FRY_DISH_Y + (pot.stirring > 0
             ? Math.abs(Math.sin(elapsed * 13)) * 0.018
             : 0)
           signatureInPot.root.rotation.y = pot.stirAngle
           setDishScorch(signatureInPot, state.scorch)
         }
-        pot.liquid.visible = water > 0.02 || oil > 0
-        pot.liquid.position.y = pot.foodHeight - 0.025 + Math.min(water, 3) * 0.008
-        pot.liquid.material.color.set(soy
-          ? '#a16c34'
-          : state.contents.tomato
-            ? '#ddaa64'
-            : water > 0.1
-              ? '#a4773e'
-              : '#cc9d3e')
-        pot.liquid.material.opacity = water > 0.1
-          ? 0.83
-          : 0.43
+        liquid.visible = water > 0.02 || oil > 0
+        const shape = COOKWARE[id]
+        const oilY = shape.inner[0][1] + 0.009
+        const brothY = shape.liquidY + Math.min(water, 3) * 0.008
+        liquid.position.y = THREE.MathUtils.lerp(oilY, brothY, THREE.MathUtils.smoothstep(water, 0.02, 0.42))
+        const liquidRadius = potInteriorRadius(id, liquid.position.y) - 0.002
+        liquid.scale.set(liquidRadius, liquidRadius, 1)
         pot.food.position.y = id === 'stockpot' && water > 0.08
-          ? pot.liquid.position.y - 0.003
+          ? liquid.position.y - 0.003
           : pot.foodHeight
         if (id === 'stockpot' && soupInPot) {
           soupInPot.root.visible = soupVisible
-          soupInPot.root.position.y = pot.liquid.position.y - 0.017 + Math.sin(elapsed * 2.1) * 0.002
+          soupInPot.root.position.y = liquid.position.y - 0.017 + Math.sin(elapsed * 2.1) * 0.002
           soupInPot.root.rotation.y = pot.stirAngle * 0.5
           setDishScorch(soupInPot, state.scorch)
         }
@@ -1409,14 +1369,14 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
           pot.stirAngle += dt * 4.3
         pot.food.rotation.y = pot.stirAngle
         pot.paddle.visible = pot.stirring > 0
-        const actionTime = 1.25 - pot.stirring
-        const wristLift = actionTime < 0.25
-          ? actionTime / 0.25
-          : actionTime < 0.68
-            ? 1
-            : Math.max(0, 1 - (actionTime - 0.68) / 0.5)
-        pot.paddle.position.set(Math.sin(pot.stirAngle * 2) * 0.045, pot.foodHeight + 0.055 + wristLift * 0.145, 0.13 + wristLift * 0.04)
-        pot.paddle.rotation.y = Math.sin(pot.stirAngle * 2) * 0.12
+        if (pot.paddle.visible) {
+          const surfaceY = liquid.visible
+            ? liquid.position.y
+            : pot.foodHeight + 0.035
+          updateCookingToolPose(pot.paddle, id, STIR_DURATION - pot.stirring, surfaceY)
+        }
+        if (liquid.visible)
+          pot.broth.update(state, elapsed, dt, liquidRadius, pot.paddle.visible ? pot.paddle.position : undefined)
         pot.food.children.forEach((item, index) => {
           const movement = pot.stirring > 0
             ? Math.abs(Math.sin(elapsed * 15 + index)) * 0.045
@@ -1428,23 +1388,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
             ? Math.sin(elapsed * 12 + index) * 0.17
             : 0
         })
-        pot.flames.forEach((flame, index) => {
-          flame.visible = state.heat > 0
-          const uneven = 0.65 + (index % 4) * 0.15
-          flame.scale.y = (0.09 + state.heat * 0.04) * uneven * (0.9 + Math.sin(elapsed * 11 + index * 2.7) * 0.22)
-          flame.position.y = pot.fireBaseY - pot.position.y
-          flame.rotation.z = Math.sin(elapsed * 8 + index * 2.3) * 0.2
-        })
-        pot.firelight.intensity = state.heat * (0.08 + Math.sin(elapsed * 11 + (id === 'wok'
-          ? 0
-          : 1.7)) * 0.012)
-        pot.sparks.forEach((spark, index) => {
-          const phase = (elapsed * 0.5 + index * 0.193) % 1
-          spark.visible = state.heat > 0 && phase < 0.88
-          spark.position.set(Math.sin(index * 2.4 + phase) * 0.1, pot.fireBaseY - pot.position.y + 0.015 + phase * 0.2, 0.455 - pot.position.z)
-          const material = spark.material as THREE.MeshBasicMaterial
-          material.opacity = (1 - phase) * 0.85
-        })
+        pot.fire.update(state.heat, elapsed, dt)
         const heat = THREE.MathUtils.clamp((state.temperature - 48) / 78, 0, 1)
         const steamAmount = water > 0.04
           ? heat * 0.88
@@ -1466,15 +1410,26 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
             : '#fffdf5')
           wisp.sprite.material.rotation = Math.sin(wisp.offset + phase) * 0.35
         })
+        const bubbles = state.boiling
+          ? 12
+          : Math.floor(5 * THREE.MathUtils.smoothstep(state.temperature, 82, 100))
         pot.bubbles.forEach((bubble, index) => {
-          bubble.visible = state.boiling && water > 0.08
-          const phase = (elapsed * 1.5 + index * 0.618) % 1
-          const angle = index * 2.399
-          bubble.position.set(Math.cos(angle) * pot.radius * (0.2 + (index % 4) * 0.18), pot.liquid.position.y + 0.003, Math.sin(angle) * pot.radius * (0.2 + (index % 4) * 0.18))
-          bubble.scale.setScalar(0.2 + Math.sin(phase * Math.PI) * 0.85)
-          bubble.scale.y *= 0.45
+          const pace = state.boiling
+            ? 1.26
+            : 0.63
+          const phase = (elapsed * (pace + (index % 3) * 0.07) + index * 0.618) % 1
+          bubble.visible = index < bubbles && water > 0.08 && phase < 0.72
+          if (!bubble.visible)
+            return
+          const life = Math.sin(phase / 0.72 * Math.PI)
+          const angle = index * 2.399 + Math.floor(elapsed * pace + index * 0.618) * 0.47
+          const radius = liquidRadius * (0.2 + (index % 4) * 0.18)
+          bubble.position.set(Math.cos(angle) * radius, liquid.position.y + life * 0.002, Math.sin(angle) * radius)
+          bubble.scale.setScalar((0.18 + life * 0.72) * (0.8 + 0.12 * (index % 3)))
+          bubble.scale.y *= 0.43
         })
       }
+      hearthBounce.set(pots.wok.fire.reflectedLight, pots.stockpot.fire.reflectedLight)
       for (let i = falling.length - 1; i >= 0; i--) {
         const item = falling[i]
         item.age += dt
@@ -1482,8 +1437,11 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         if (item.age < 0)
           continue
         const t = Math.min(item.age / item.duration, 1)
-        item.object.position.lerpVectors(item.start, item.end, t)
-        item.object.position.y += Math.sin(t * Math.PI) * 0.18
+        const entry = THREE.MathUtils.smoothstep(t, 0, 0.64)
+        const drop = THREE.MathUtils.smoothstep(t, 0.64, 1)
+        const entryY = Math.max(item.start.y + 0.065, pots[item.pot].position.y + COOKWARE[item.pot].rim[1] + 0.09)
+        item.object.position.lerpVectors(item.start, item.end, entry)
+        item.object.position.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(item.start.y, entryY, entry), item.end.y, drop)
         item.object.rotation.x += dt * 3.2
         item.object.rotation.z += dt * 1.4
         item.object.scale.setScalar(t > 0.86
@@ -1544,7 +1502,9 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         const style = potatoCutStyle(potId, pot.ingredients)
         const object = createFood(id, i, marketSources, style)
         const start = pourStart.clone().add(new THREE.Vector3((random() - 0.5) * 0.08, 0.06 + random() * 0.04, (random() - 0.5) * 0.06))
-        const end = pot.position.clone().add(new THREE.Vector3((random() - 0.5) * pot.radius, pot.foodHeight + 0.02, (random() - 0.5) * pot.radius))
+        const liquid = pot.broth.mesh
+        const landingY = liquid.visible ? liquid.position.y : pot.foodHeight
+        const end = pot.position.clone().add(new THREE.Vector3((random() - 0.5) * pot.radius, landingY + 0.02, (random() - 0.5) * pot.radius))
         object.position.copy(start)
         scene.add(object)
         falling.push({
@@ -1560,7 +1520,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     stir(potId) {
       for (const id of POT_IDS)
         pots[id].stirring = 0
-      pots[potId].stirring = 1.25
+      pots[potId].stirring = STIR_DURATION
     },
     plate(potId, result) {
       if (servingAnchor)
@@ -1742,17 +1702,13 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       }
       interiorRoot = gltf.scene
       scene.add(gltf.scene)
-      const replacesRange = Boolean(gltf.scene.getObjectByName('range_masonry'))
-      for (const id of POT_IDS) {
-        const fuel = kitchen.getObjectByName(`stove_fire_${id}`)
-        if (fuel) {
-          const originalY = Number(fuel.userData.originalY ?? fuel.position.y)
-          fuel.userData.originalY = originalY
-          fuel.position.y = originalY - (replacesRange ? 0.088 : 0)
-        }
-        pots[id].fireBaseY = replacesRange ? 0.495 : 0.62
-        pots[id].firelight.position.y = (replacesRange ? 0.6 : 0.7) - pots[id].position.y
-      }
+      lightWallCandles(gltf.scene)
+      const range = gltf.scene.getObjectByName('range_masonry')
+      const replacesRange = Boolean(range)
+      if (range)
+        receiveHearthBounce(range, hearthBounce)
+      for (const id of POT_IDS)
+        pots[id].fire.align(kitchen, replacesRange)
       for (const part of kitchen.getObjectByName('stove_hearth')?.children ?? []) {
         if (part instanceof THREE.Mesh && /风化砂岩|炉膛受烟熏的石块|烧旧红砖|深色石缝/.test(part.name))
           part.visible = !replacesRange
@@ -1805,8 +1761,8 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       if (signatureSource)
         releaseObject(signatureSource)
       signatureSource = gltf.scene
-      signatureInPot = createDishGraphics(signatureSource, 0.44, 0.14, '#ffd18a')
-      signatureInPot.root.position.y = pots.wok.foodHeight - 0.025
+      signatureInPot = createDishGraphics(signatureSource, 0.42, 0.14, '#ffd18a')
+      signatureInPot.root.position.y = STIR_FRY_DISH_Y
       signatureInPot.root.visible = false
       pots.wok.root.add(signatureInPot.root)
       needsRender = true
@@ -1834,7 +1790,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       if (soupSource)
         releaseObject(soupSource)
       steamTexture.dispose()
-      reflection.dispose()
+      releaseLights()
       renderer.dispose()
     },
   }

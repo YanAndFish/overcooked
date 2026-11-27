@@ -606,6 +606,9 @@ dialog {
 .touch-layout.short-screen .pantry { padding-top: 50px; padding-bottom: 8px; }
 .touch-layout .tile-label { border-width: 1px; }
 .touch-layout .pot-readout { border-width: 1px; }
+@media (orientation: landscape) {
+  .touch-layout .pot-readout { width: max-content; max-width: min(220px, 30vw); }
+}
 .touch-layout .held-strip { border-width: 1px; }
 .touch-layout .feedback,.touch-layout .load-message { border-width: 1px; }
 .touch-layout .book-dialog,.touch-layout .pause-dialog { border-width: 2px; }
@@ -615,17 +618,17 @@ dialog {
   .touch-layout .brand { padding-left: 7px; padding-right: 7px; }
 }
 
-/* 原生 SVG 光标采用 32 CSS 像素画布，坐标指向实际接触位置。 */
+/* 投料提示随指针移动，点击仍传给下方的锅。 */
+#pour-hint {
+  position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none;
+  padding: 3px 8px; border: 1px solid #9b794c; border-radius: 4px;
+  background: #39271f; color: #fff3d6; box-shadow: 0 2px 5px #231a1680;
+  font: 600 13px/1.5 var(--serif); white-space: nowrap;
+}
 @media (any-pointer: fine) {
-  #kitchen { cursor: url('./ui/cursors/arrow.svg?no-inline') 4 3, default; }
-  #kitchen button:not(:disabled) { cursor: url('./ui/cursors/point.svg?no-inline') 14 3, pointer; }
-  #kitchen button:disabled { cursor: url('./ui/cursors/arrow.svg?no-inline') 4 3, default; }
-  #kitchen .tile:not(:disabled) { cursor: url('./ui/cursors/pick.svg?no-inline') 21 7, pointer; }
-  #world,#world[data-cursor='look'] { cursor: url('./ui/cursors/look.svg?no-inline') 16 17, grab; }
-  #world:active,#world[data-cursor='drag'] { cursor: url('./ui/cursors/drag.svg?no-inline') 16 17, grabbing; }
-  #world[data-cursor='pick'] { cursor: url('./ui/cursors/pick.svg?no-inline') 21 7, pointer; }
-  #world[data-cursor='pot'] { cursor: url('./ui/cursors/point.svg?no-inline') 14 3, pointer; }
-  #world[data-cursor='pour'],#kitchen.is-holding [data-pot],#kitchen .primary.carrying { cursor: url('./ui/cursors/pour.svg?no-inline') 23 27, pointer; }
+  #world { cursor: default; }
+  #world:is([data-cursor='pick'], [data-cursor='pot'], [data-cursor='pour']) { cursor: pointer; }
+  #world[data-cursor='drag'] { cursor: grabbing; }
 }
 @media (any-pointer: coarse) and (not (any-pointer: fine)) {
   #world { cursor: auto; }

@@ -1,0 +1,11 @@
+{
+  "name": "orchard-dogwood",
+  "prompt": "小花园里的一株浅绿山茱萸",
+  "version": "Nexus-v2.0-20260801",
+  "idempotencyKey": "window-wok-nexus-v2-orchard-dogwood-01",
+  "reference": "art/references/orchard-dogwood.png",
+  "referenceSha256": "8bd534a0f6cec5b586edc796aa3a9aa50aa8d88e8376e67020fdfdefa41f7a81",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21cad-6660-758e-bb9f-baa7eb48fdd1",
+  "modelId": "01a21cae-6b54-7cba-b741-7c0a73952706"
+}

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { constrainLook, frameKitchenCamera, lookSensitivity, renderPixelRatio } from './camera'
+import { COOKWARE } from './cookware'
 
 /** 将真实锅体上的点投影到当前画面。 */
 function project(camera: THREE.PerspectiveCamera, point: [number, number, number]): THREE.Vector3 {
@@ -9,28 +10,39 @@ function project(camera: THREE.PerspectiveCamera, point: [number, number, number
 }
 
 describe('灶前镜头', () => {
+  it('横屏开场时，两边的柴火都露在操作栏上方', () => {
+    const camera = new THREE.PerspectiveCamera()
+    for (const [width, height, controlsTop] of [
+      [1280, 720, 474],
+      [817, 298, 234],
+    ]) {
+      frameKitchenCamera(camera, width, height)
+      for (const x of [-0.462, 0.461]) {
+        const { y } = project(camera, [x, 0.505, 0.44])
+        expect((1 - y) * height / 2).toBeLessThan(controlsTop)
+      }
+    }
+  })
+
   it('817×298 短屏中，两口锅的底部落在底部控件上方', () => {
     const camera = new THREE.PerspectiveCamera()
     frameKitchenCamera(camera, 817, 298)
-    for (const point of [
-      [-0.42, 0.97, 0.02],
-      [0.43, 0.963, -0.13],
-    ] as [number, number, number][]) {
-      const screen = project(camera, point)
-      const y = (1 - screen.y) * 298 / 2
-      expect(y).toBeGreaterThan(60)
-      expect(y).toBeLessThan(131)
+    for (const shape of Object.values(COOKWARE)) {
+      const [x, y, z] = shape.origin
+      const screen = project(camera, [x, y + shape.outer[0][1], z])
+      const screenY = (1 - screen.y) * 298 / 2
+      expect(screenY).toBeGreaterThan(60)
+      expect(screenY).toBeLessThan(131)
     }
   })
 
   it('手机竖屏能容纳两口锅口的外缘', () => {
     const camera = new THREE.PerspectiveCamera()
     frameKitchenCamera(camera, 390, 844)
-    for (const point of [
-      [-0.723, 1.122, 0.02],
-      [0.675, 1.163, -0.13],
-    ] as [number, number, number][]) {
-      const screen = project(camera, point)
+    for (const shape of Object.values(COOKWARE)) {
+      const [x, y, z] = shape.origin
+      const [radius, rimY, thickness] = shape.rim
+      const screen = project(camera, [x + Math.sign(x) * (radius + thickness), y + rimY, z])
       expect(Math.abs(screen.x)).toBeLessThan(0.95)
     }
   })
@@ -42,7 +54,7 @@ describe('灶前镜头', () => {
     const leftUp = constrainLook(6000 * sensitivity.x, 6000 * sensitivity.y)
     const rightDown = constrainLook(-6000 * sensitivity.x, -6000 * sensitivity.y)
     expect(THREE.MathUtils.radToDeg(leftUp.yaw)).toBeCloseTo(60)
-    expect(THREE.MathUtils.radToDeg(leftUp.pitch)).toBeCloseTo(25)
+    expect(THREE.MathUtils.radToDeg(leftUp.pitch)).toBeCloseTo(35)
     expect(THREE.MathUtils.radToDeg(rightDown.yaw)).toBeCloseTo(-60)
     expect(THREE.MathUtils.radToDeg(rightDown.pitch)).toBeCloseTo(-29)
   })

@@ -2,13 +2,18 @@
 
 import math
 import random
+import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art"
+sys.path.insert(0, str(ART))
+import orchard
+from surface_material import bind_surface
 OUT = ROOT / "public" / "models"
 rng = random.Random(9302)
 
@@ -28,14 +33,8 @@ def material(name, hue, roughness=0.75, metal=0.0, surface=None):
     shader.inputs["Base Color"].default_value = (*hue, 1)
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metal
-    if surface:
-        path = ART / "textures" / f"room-{surface}.jpg"
-        image = bpy.data.images.load(str(path), check_existing=True)
-        image.pack()
-        image.filepath = "//textures/" + path.name
-        tile = mat.node_tree.nodes.new("ShaderNodeTexImage")
-        tile.image = image
-        mat.node_tree.links.new(tile.outputs["Color"], shader.inputs["Base Color"])
+    if surface or name == "woodend":
+        bind_surface(mat, surface or "timber", dark=name == "woodend")
     return mat
 
 
@@ -111,45 +110,51 @@ def beam(parent, label, a, b, width, depth, mat):
     return obj
 
 
-def vessel(parent, label, location, radius, height, glaze):
-    """旋转厚壁剖面，做出壁架上带圈足、卷口和空腔的小陶碗。"""
-    profile = [
-        (0, 0.02),
-        (0.39, 0.02),
-        (0.42, 0.09),
-        (0.45, 0.17),
-        (0.73, 0.36),
-        (0.94, 0.72),
-        (1, 0.94),
-        (0.99, 1),
-        (0.91, 1),
-        (0.88, 0.90),
-        (0.72, 0.49),
-        (0.39, 0.22),
-        (0, 0.18),
-    ]
+def metal_ring(parent, name, center, radius, thickness, mat, normal):
+    """沿柜门表面安装锻铁环。"""
+    bpy.ops.mesh.primitive_torus_add(
+        location=axes(center),
+        major_radius=radius,
+        minor_radius=thickness,
+        major_segments=24,
+        minor_segments=8,
+    )
+    obj = bpy.context.object
+    obj.name = name
+    obj.rotation_euler = axes(normal).to_track_quat("Z", "Y").to_euler()
+    obj.data.materials.append(mat)
+    obj.parent = parent
+    for face in obj.data.polygons:
+        face.use_smooth = True
+    return obj
+
+
+def vessel(parent, label, location, radius, height, profile, glaze, clay):
+    """旋转内外壁剖面，做出带圈足与柔和拉坯纹的架上陶器。"""
     n = 36
-    verts = [
-        axes(
-            (
-                radius * r * math.cos(i * math.tau / n),
-                height * y,
-                radius * r * math.sin(i * math.tau / n),
-            )
-        )
-        for r, y in profile
-        for i in range(n)
-    ]
-    faces = [
-        (
-            row * n + i,
-            (row + 1) * n + i,
-            (row + 1) * n + (i + 1) % n,
-            row * n + (i + 1) % n,
-        )
-        for row in range(len(profile) - 1)
-        for i in range(n)
-    ]
+    phase = rng.uniform(0, math.tau)
+    verts = []
+    rings = []
+    for r, y in profile:
+        rings.append(len(verts))
+        for i in range(n if r else 1):
+            angle = i * math.tau / n
+            edge = radius * r * (1 + 0.015 * math.sin(3 * angle + phase))
+            elevation = height * y + 0.0015 * y * y * r * math.sin(5 * angle + phase)
+            verts.append(axes((edge * math.cos(angle), elevation, edge * math.sin(angle))))
+    faces = []
+    bands = []
+    for row, (start, end) in enumerate(zip(rings, rings[1:])):
+        for i in range(n):
+            j = (i + 1) % n
+            if profile[row][0] == 0:
+                face = (start, end + i, end + j)
+            elif profile[row + 1][0] == 0:
+                face = (start + i, end, start + j)
+            else:
+                face = (start + i, end + i, end + j, start + j)
+            faces.append(face)
+            bands.append(row)
     data = bpy.data.meshes.new(label)
     data.from_pydata(verts, [], faces)
     data.update()
@@ -158,8 +163,10 @@ def vessel(parent, label, location, radius, height, glaze):
     obj.parent = parent
     obj.location = axes(location)
     data.materials.append(glaze)
-    for face in data.polygons:
+    data.materials.append(clay)
+    for face, row in zip(data.polygons, bands):
         face.use_smooth = True
+        face.material_index = int(row < 3)
     return obj
 
 
@@ -171,6 +178,8 @@ def structure(m):
     shelves = group("pantry_shelves")
     front = group("front_joinery")
     garden = group("courtyard")
+    clay = material("未上釉的陶圈足", (0.30, 0.14, 0.07), 0.86)
+    cream = material("燕麦色陶釉", (0.51, 0.37, 0.23), 0.42)
 
     def block(parent, name, pos, size, surface, edge=0.015):
         return timber_block(parent, name, pos, size, m[surface], edge)
@@ -191,25 +200,32 @@ def structure(m):
             )
     for side in (-1, 1):
         block(
-            shell, "厚灰泥侧墙", (3.21 * side, 1.56, 1.1), (0.23, 3.22, 4.64), "plaster"
+            shell, "侧墙下承重石芯", (3.225 * side, 0.47, 1.10),
+            (0.24, 1.06, 4.64), "mortar",
         )
-        for row in range(6):
-            for col in range(8):
-                z = -1.25 + col * 0.65 + (row % 2) * 0.31
-                if z > 3.32 or (row > 2 and rng.random() < 0.46):
-                    continue
+        block(
+            shell, "厚灰泥侧墙", (3.22 * side, 2.03, 1.10),
+            (0.24, 2.36, 4.64), "plaster",
+        )
+        # 错开竖向灰缝，让每一层墙石压住下一层的接缝。
+        for row in range(4):
+            start = -1.22
+            while start < 3.41:
+                span = rng.uniform(0.51, 0.74) if start > -1.20 or row % 2 else 0.34
+                stop = min(start + span, 3.42)
+                width = stop - start - 0.012
+                if width < 0.10:
+                    break
                 block(
                     shell,
-                    "灰泥下的侧墙石",
-                    (side * (3.077 + rng.uniform(-0.012, 0.012)), 0.17 + row * 0.26, z),
-                    (
-                        0.12,
-                        0.246 + rng.uniform(-0.02, 0.01),
-                        0.627 + rng.uniform(-0.019, 0.01),
-                    ),
+                    "露出灰缝的侧墙基石",
+                    (side * (3.121 + rng.uniform(-0.014, 0.014)),
+                     0.122 + row * 0.244 + rng.uniform(-0.004, 0.004), (start + stop) / 2),
+                    (0.19, 0.232 + rng.uniform(-0.013, 0.009), width),
                     "stone",
-                    0.031,
+                    0.021,
                 )
+                start = stop
         for z in (-0.94, 0.58, 1.98, 3.20):
             block(
                 framing,
@@ -223,22 +239,25 @@ def structure(m):
                 framing,
                 "梁柱之间的斜撑",
                 (side * 3.00, 2.43, z),
-                (side * 2.55, 3.05, z),
+                (side * 2.55, 3.02, z),
                 0.14,
                 0.15,
                 m["timber"],
             )
         block(
             framing,
-            "屋檐横木",
-            (side * 3.02, 2.95, 1.12),
-            (0.20, 0.23, 4.52),
+            "墙顶通长承重木",
+            (side * 3.05, 3.035, 1.10),
+            (0.25, 0.25, 4.56),
             "timber",
             0.021,
         )
     for x, width in ((-1.36, 3.70), (2.38, 1.66)):
         block(shell, "后墙灰泥", (x, 1.55, 3.35), (width, 3.16, 0.20), "plaster")
     block(shell, "后门上楣", (1.02, 2.58, 3.35), (1.12, 1.06, 0.21), "plaster")
+    block(shell, "后门板背面的遮光木板", (1.02, 1.035, 3.375),
+          (1.11, 2.11, 0.08), "woodend")
+    block(framing, "后墙压顶木", (0, 3.145, 3.33), (6.46, 0.18, 0.22), "woodend")
     for i in range(6):
         block(
             shell,
@@ -253,30 +272,50 @@ def structure(m):
             shell, "后门锻铁合页", (0.92, y, 3.23), (0.86, 0.045, 0.02), "iron", 0.007
         )
     block(shell, "门锁横木", (1.12, 1.03, 3.21), (0.65, 0.075, 0.068), "woodend")
-    for i in range(20):
+    # 顶板接缝背后有一整层厚木板，墙顶和四周木梁都伸入顶棚。
+    block(shell, "连续遮光屋顶", (0, 3.265, 1.10),
+          (6.70, 0.19, 4.66), "woodend", 0.012)
+    cursor = -3.29
+    while cursor < 3.29:
+        stop = min(cursor + rng.uniform(0.26, 0.42), 3.29)
         block(
             shell,
-            "顶棚实木板",
-            (-3.1 + i * 0.325, 3.24, 1.12),
-            (0.315, 0.08, 4.55),
+            "顶棚实木衬板",
+            ((cursor + stop) / 2, 3.16 + rng.uniform(-0.003, 0.003), 1.10),
+            (stop - cursor, 0.066, 4.63),
             "timber",
-            0.006,
+            0.004,
         )
-    for z in (-0.93, 0.33, 1.62, 3.11):
+        cursor = stop
+    for z in (-0.94, 0.58, 1.98, 3.20):
         block(
-            framing, "横跨厨房的粗梁", (0, 3.08, z), (6.29, 0.23, 0.21), "timber", 0.024
+            framing, "横跨厨房的榫接大梁", (0, 3.045, z), (6.31, 0.24, 0.27),
+            "timber", 0.022,
         )
+        for side in (-1, 1):
+            x = side * 2.955
+            block(framing, "大梁压住柱头的榫肩", (x, 2.976, z),
+                  (0.28, 0.13, 0.312), "timber", 0.014)
+            for offset in (-0.058, 0.058):
+                block(framing, "大梁榫头木销", (x + offset, 2.998, z + 0.161),
+                      (0.027, 0.029, 0.019), "woodend", 0.008)
 
     # 仓柜沿两侧墙摆放，中央从炉前到后门留出通道。
     for side in (-1, 1):
         block(
             cupboards,
-            "侧边备料柜身",
-            (side * 2.87, 0.48, 1.40),
-            (0.58, 0.82, 1.55),
+            "内缩的备料柜柜身",
+            (side * 2.886, 0.477, 1.40),
+            (0.55, 0.79, 1.55),
             "woodend",
             0.025,
         )
+        for z in (0.67, 1.40, 2.13):
+            block(cupboards, "侧柜落地和门铰共用的边柱", (side * 2.584, 0.461, z),
+                  (0.13, 0.92, 0.10), "timber", 0.012)
+        for z in (0.67, 2.13):
+            block(cupboards, "侧柜靠墙柜脚", (side * 3.075, 0.067, z),
+                  (0.12, 0.146, 0.102), "timber", 0.009)
         for n in range(4):
             block(
                 cupboards,
@@ -285,59 +324,98 @@ def structure(m):
                 (0.157, 0.083, 1.72),
                 "timber",
             )
+        block(cupboards, "侧柜顶板的封边", (side * 2.532, 0.918, 1.40),
+              (0.046, 0.057, 1.72), "woodend", 0.012)
+        block(cupboards, "侧柜底部横框", (side * 2.579, 0.102, 1.40),
+              (0.12, 0.089, 1.55), "timber", 0.009)
         for j in range(3):
             z = 0.9 + j * 0.50
             block(
                 cupboards,
-                "框式柜门",
-                (side * 2.552, 0.47, z),
-                (0.055, 0.69, 0.47),
+                "嵌入木框的柜门心板",
+                (side * 2.559, 0.462, z),
+                (0.059, 0.608, 0.443),
                 "timber",
+                0.009,
             )
-            for ry in (0.23, 0.70):
+            for dz in (-0.207, 0.207):
+                block(cupboards, "侧柜门框竖挺", (side * 2.535, 0.462, z + dz),
+                      (0.066, 0.642, 0.058), "woodend", 0.009)
+            for ry in (0.179, 0.745):
                 block(
                     cupboards,
-                    "柜门榫接横框",
-                    (side * 2.51, ry, z),
-                    (0.035, 0.051, 0.44),
+                    "侧柜门框横档",
+                    (side * 2.535, ry, z),
+                    (0.066, 0.074, 0.365),
                     "woodend",
                     0.007,
                 )
+            for ry in (0.22, 0.70):
+                block(cupboards, "埋入柜门与柜柱的铁铰链", (side * 2.501, ry, z - 0.214),
+                      (0.019, 0.039, 0.123), "iron", 0.006)
+                for n in (-0.038, 0.035):
+                    block(cupboards, "柜铰链细铆钉", (side * 2.489, ry, z - 0.214 + n),
+                          (0.014, 0.014, 0.017), "iron", 0.005)
             block(
                 cupboards,
-                "侧柜铁拉手",
-                (side * 2.48, 0.52, z + 0.14),
-                (0.040, 0.065, 0.045),
+                "侧柜拉环底座",
+                (side * 2.527, 0.549, z + 0.135),
+                (0.033, 0.044, 0.036),
                 "iron",
+                0.007,
             )
+            block(cupboards, "连接门板和拉环的铁销", (side * 2.505, 0.552, z + 0.135),
+                  (0.034, 0.016, 0.018), "iron", 0.006)
+            metal_ring(cupboards, "侧柜锻铁拉环", (side * 2.492, 0.521, z + 0.135),
+                       0.032, 0.0056, m["iron"], (1, 0, 0))
         for y in (1.50, 2.08):
+            block(shelves, "架板贴墙木托", (side * 3.092, y - 0.02, 1.14),
+                  (0.095, 0.095, 1.98), "woodend", 0.012)
             block(
                 shelves,
                 "侧墙储物层板",
-                (side * 2.87, y, 1.13),
-                (0.50, 0.060, 2.0),
+                (side * 2.857, y, 1.14),
+                (0.542, 0.060, 2.02),
                 "timber",
             )
-            for z in (0.36, 1.80):
+            for z in (0.37, 1.87):
+                block(shelves, "壁架斜撑的钉墙背板", (side * 3.06, y - 0.16, z),
+                      (0.151, 0.31, 0.106), "woodend", 0.012)
                 beam(
                     shelves,
-                    "壁架斜木托",
-                    (side * 3.07, y - 0.32, z),
-                    (side * 2.71, y - 0.046, z),
-                    0.055,
-                    0.06,
-                    m["woodend"],
+                    "入榫的壁架斜木托",
+                    (side * 3.036, y - 0.275, z),
+                    (side * 2.666, y - 0.045, z),
+                    0.071,
+                    0.073,
+                    m["timber"],
                 )
-        for k in range(3):
-            for n in range(3):
-                vessel(
-                    shelves,
-                    "手拉坯陶碗",
-                    (side * 2.82, 1.54 + n * 0.039, 0.47 + k * 0.39),
-                    0.120 + n * 0.003,
-                    0.078,
-                    m["celadon"] if k % 2 else m["ochre"],
-                )
+                block(shelves, "壁架斜托与架板之间的木肩", (side * 2.72, y - 0.042, z),
+                      (0.194, 0.050, 0.099), "woodend", 0.007)
+                for height in (y - 0.260, y - 0.086):
+                    block(shelves, "壁架背板的锻铁钉", (side * 2.978, height, z),
+                          (0.019, 0.021, 0.022), "iron", 0.006)
+    bowls = [
+        (0, 0), (0.48, 0), (0.52, 0.06), (0.53, 0.13), (0.71, 0.25),
+        (0.84, 0.42), (0.93, 0.63), (0.98, 0.84), (1, 0.96), (0.98, 1),
+        (0.93, 0.99), (0.91, 0.91), (0.86, 0.73), (0.72, 0.49), (0.50, 0.22),
+        (0.37, 0.16), (0, 0.16),
+    ]
+    plates = [
+        (0, 0), (0.52, 0), (0.58, 0.11), (0.58, 0.20),
+        (0.74, 0.42), (0.89, 0.71), (0.99, 0.92), (1, 1), (0.96, 1),
+        (0.85, 0.75), (0.70, 0.51), (0.54, 0.31), (0, 0.30),
+    ]
+    for name, position, radius, height, profile, glaze in [
+        ("青釉粥碗", (-2.78, 1.53, 0.414), 0.139, 0.095, bowls, m["celadon"]),
+        ("燕麦釉盛菜盆", (-2.80, 1.53, 0.955), 0.174, 0.067, bowls, cream),
+        ("褐釉小碟", (-2.79, 2.11, 1.05), 0.142, 0.043, plates, m["ochre"]),
+        ("施釉粗陶小盅", (-2.87, 2.11, 1.76), 0.092, 0.123, bowls, cream),
+        ("浅釉餐碟", (2.82, 1.53, 0.463), 0.154, 0.034, plates, cream),
+        ("青釉拌菜钵", (2.81, 1.53, 1.02), 0.158, 0.117, bowls, m["celadon"]),
+        ("窑褐储物钵", (2.83, 2.11, 1.798), 0.128, 0.139, bowls, m["ochre"]),
+    ]:
+        vessel(shelves, name, position, radius, height, profile, glaze, clay)
     for side in (-1, 1):
         block(
             front,
@@ -351,39 +429,46 @@ def structure(m):
             x = side * 1.96 - 0.675 + i * 0.45
             block(
                 front,
-                "灶边柜门心板",
-                (x, 0.39, 0.536),
-                (0.429, 0.65, 0.055),
+                "灶边柜门内嵌的心板",
+                (x, 0.388, 0.536),
+                (0.413, 0.621, 0.061),
                 "timber",
-                0.013,
+                0.009,
             )
-            for y in (0.13, 0.65):
+            for y in (0.127, 0.649):
                 block(
                     front,
-                    "榫接门框",
-                    (x, y, 0.579),
-                    (0.433, 0.065, 0.035),
+                    "灶边柜榫接门框",
+                    (x, y, 0.566),
+                    (0.431, 0.081, 0.046),
                     "woodend",
-                    0.006,
+                    0.008,
                 )
             for dx in (-0.194, 0.194):
                 block(
                     front,
                     "柜门边挺",
-                    (x + dx, 0.39, 0.576),
-                    (0.040, 0.58, 0.034),
+                    (x + dx, 0.388, 0.570),
+                    (0.051, 0.59, 0.043),
                     "woodend",
-                    0.005,
+                    0.008,
                 )
+            for y in (0.16, 0.615):
+                block(front, "灶边柜的平钉铁铰", (x - 0.176, y, 0.594),
+                      (0.087, 0.027, 0.017), "iron", 0.004)
             block(
                 front,
-                "锻铁门扣",
-                (x + 0.112, 0.49, 0.607),
-                (0.030, 0.073, 0.034),
+                "灶边柜拉环底座",
+                (x + 0.118, 0.509, 0.574),
+                (0.036, 0.047, 0.027),
                 "iron",
-                0.008,
+                0.007,
             )
-    block(front, "双炉砌台基座", (0, 0.255, 0.04), (1.96, 0.49, 1.14), "mortar", 0.02)
+            block(front, "灶边柜拉环转轴", (x + 0.118, 0.517, 0.594),
+                  (0.025, 0.017, 0.027), "iron", 0.006)
+            metal_ring(front, "灶边柜锻铁拉环", (x + 0.118, 0.488, 0.603),
+                       0.029, 0.0048, m["iron"], (0, 0, 1))
+    block(front, "双炉砌台基座", (0, 0.2275, 0.04), (1.96, 0.435, 1.14), "mortar", 0.02)
     for row in range(3):
         for col in range(6):
             x = -0.80 + col * 0.32 + (row % 2) * 0.041
@@ -405,7 +490,8 @@ def structure(m):
                 "timber",
                 0.01,
             )
-    # 果树后方的园墙和沿墙小径提供不同的实际远近层次。
+    orchard.terrain(garden, axes, material)
+    # 墙脚沿草坡展开，石径两侧留出种花的位置。
     for col in range(17):
         for row in range(4):
             block(
@@ -416,12 +502,14 @@ def structure(m):
                 "stone",
                 0.014,
             )
-    for j in range(5):
+    for j in range(8):
+        x = -0.72 - math.sin(j * 0.37) * 0.85
+        z = -2.2 - j * 0.43
         block(
             garden,
             "园中石径",
-            (-1.7 + j * 0.35, 0.457, -2.2 - j * 0.43),
-            (0.48, 0.04, 0.27),
+            (x, orchard.ground_height(x, z) + 0.012, z),
+            (0.62 + 0.09 * math.sin(j * 2.11), 0.045, 0.36),
             "stone",
             0.025,
         )
@@ -429,7 +517,8 @@ def structure(m):
 
 def prototype(key):
     """导入一件 Tripo 原件，保留 UV 与材质并把底面居中到原点。"""
-    path = ART / "tripo" / f"room-{key}.glb"
+    name = key if key.startswith("orchard-") else f"room-{key}"
+    path = ART / "tripo" / f"{name}.glb"
     previous = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(path))
     imported = set(bpy.data.objects) - previous
@@ -473,7 +562,7 @@ def prototype(key):
             image = node.image
             limit = (
                 768
-                if key in ("masonry", "tree", "basin", "cabinet")
+                if key in ("masonry", "tree", "basin", "cabinet", "orchard-dogwood", "orchard-daisies")
                 and not image.colorspace_settings.is_data
                 else 512
             )
@@ -501,49 +590,69 @@ def place(source, parent, name, position, length, angle=0, dimensions=None):
     return obj
 
 
+def settle_basket(basket, support_name):
+    """沿篮底取样，让最低的接触面落在实际地砖或柜板上。"""
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    vertices = []
+    faces = []
+    for obj in bpy.context.scene.objects:
+        if not obj.name.startswith(support_name):
+            continue
+        piece = obj.evaluated_get(graph)
+        offset = len(vertices)
+        vertices.extend(piece.matrix_world @ v.co for v in piece.data.vertices)
+        faces.extend(tuple(offset + i for i in face.vertices) for face in piece.data.polygons)
+    surface = BVHTree.FromPolygons(vertices, faces)
+    foot = [basket.matrix_world @ v.co for v in basket.data.vertices]
+    bottom = min(v.z for v in foot)
+    rises = []
+    for v in foot:
+        if v.z > bottom + 0.012:
+            continue
+        hit = surface.ray_cast(v + Vector((0, 0, 0.12)), Vector((0, 0, -1)), 0.24)[0]
+        if hit is not None:
+            rises.append(hit.z - v.z)
+    if not rises:
+        raise ValueError(f"{basket.name} 的篮底下方没有支撑面")
+    basket.location.z += max(rises) + 0.00025
+
+
 def props(keys):
-    """把实物放到搁板、窗台和庭院中，窗外果树使用同一网格的不同实例。"""
+    """把实物摆在搁板、窗台和庭院中，同种植物共享原件材质。"""
     source = {key: prototype(key) for key in keys}
     group_props = group("tripo_furnishings")
     arrangements = {
         "basket": [
-            ("左案旁的柳条篮", (-2.80, 0.965, 1.40), 0.42, -12),
-            ("待收的空筐", (-2.67, 0.02, 1.98), 0.53, 63),
+            ("左案旁的柳条篮", (-2.80, 0.9645, 1.46), 0.42, -12),
+            ("待收的空筐", (-2.09, 0.0, 1.04), 0.48, 48),
         ],
         "storage-jar": [
-            ("右柜腌菜坛", (2.81, 0.967, 1.73), 0.39, 15),
+            ("右柜腌菜坛", (2.81, 0.9645, 1.73), 0.39, 15),
             ("灶旁大陶坛", (2.57, 0.905, -0.70), 0.34, -32),
             ("灶旁豆豉罐", (1.96, 0.905, -0.73), 0.23, 78),
             ("石槽边储物瓮", (-2.64, 0.905, -0.72), 0.30, 23),
-            ("墙架陶罐", (2.82, 2.111, 1.17), 0.31, -25),
-            ("左架陶坛", (-2.85, 2.111, 0.46), 0.33, 18),
+            ("墙架陶罐", (2.82, 2.11, 1.17), 0.31, -25),
+            ("左架陶坛", (-2.85, 2.11, 0.46), 0.33, 18),
         ],
         "sconce": [
             ("右墙铁烛托", (2.78, 1.64, -0.745), 0.48, 0),
-            ("左墙铁烛托", (-2.74, 1.68, -0.745), 0.44, 0),
+            ("左墙铁烛托", (-2.74, 1.68, -0.755), 0.44, 0),
         ],
         "herbs": [
-            ("晾晒香草甲", (1.81, 1.80, -0.754), 0.46, -14),
-            ("晾晒香草乙", (2.13, 1.74, -0.75), 0.52, 37),
-            ("晾晒香草丙", (2.49, 1.84, -0.75), 0.42, 8),
+            ("晾晒香草甲", (1.81, 1.822, -0.809), 0.46, -14),
+            ("晾晒香草乙", (2.13, 1.762, -0.805), 0.52, 37),
+            ("晾晒香草丙", (2.49, 1.862, -0.805), 0.42, 8),
         ],
         "herb-pot": [
             ("窗台陶盆香草", (-1.40, 1.31, -0.85), 0.49, -14),
-            ("备料柜香草", (2.82, 1.535, 1.70), 0.31, 51),
+            ("备料柜香草", (2.82, 1.53, 1.70), 0.31, 51),
         ],
-        "mortar": [("右案石臼和杵", (2.83, 0.967, 0.82), 0.33, 26)],
-        "tree": [
-            ("窗前梨树", (-2.2, 0.44, -3.8), 3.25, 24),
-            ("东侧果树", (2.07, 0.44, -3.72), 3.04, -96),
-            ("后院的果树", (0.50, 0.44, -5.15), 3.78, 128),
-            ("矮墙边的小梨树", (-1.08, 0.44, -3.18), 1.24, 89),
-            ("鹅卵石路旁小树", (0.68, 0.44, -3.33), 1.42, -50),
-            ("后园西侧树冠", (-2.80, 0.44, -7.15), 3.78, -40),
-        ],
+        "mortar": [("右案石臼和杵", (2.83, 0.9645, 0.82), 0.33, 26)],
         "basin": [("左案手凿石槽", (-2.09, 0.902, -0.34), 0.95, -8)],
         "steamer": [
             ("备料用竹蒸笼", (2.82, 2.11, 0.54), 0.39, -12),
-            ("左墙小蒸笼", (-2.79, 1.54, 1.81), 0.34, 57),
+            ("左墙小蒸笼", (-2.79, 1.53, 1.81), 0.34, 57),
         ],
         "cabinet": [
             ("左后榆木菜柜", (-2.92, 0.007, 2.66), 0.92, 0),
@@ -557,6 +666,14 @@ def props(keys):
             size = (0.94, 0.177, 0.59) if key == "basin" else None
             item = place(source[key], group_props, name, point, length, angle, size)
             item["tripo_asset"] = "room-" + key
+            if key == "sconce":
+                wick = group("candle_wick_right" if point[0] > 0 else "candle_wick_left")
+                wick.parent = item
+                # 蜡面中心以铁托原件的最长边为单位，灯芯随整个烛台移动。
+                wick.location = axes((-0.0285, 0.881, -0.175)) * max(source[key][1])
+            if key == "basket":
+                support = "备料柜厚板" if point[1] > 0.9 else "起伏青砂地砖"
+                settle_basket(item, support)
     if "masonry" in source:
         block = place(
             source["masonry"],
@@ -567,6 +684,7 @@ def props(keys):
             dimensions=(1.95, 0.553, 1.13),
         )
         block["tripo_asset"] = "room-masonry"
+    orchard.plants(bpy.data.objects["courtyard"], source, place)
     for obj, span in source.values():
         bpy.data.objects.remove(obj, do_unlink=True)
 
@@ -640,6 +758,8 @@ if __name__ == "__main__":
         "mortar",
         "herb-pot",
         "tree",
+        "orchard-dogwood",
+        "orchard-daisies",
         "basin",
         "steamer",
         "cabinet",

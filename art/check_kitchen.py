@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+COOKWARE = json.loads((ROOT / 'src/scene/cookware-layout.json').read_text(encoding='utf-8'))
 path = ROOT / 'public/models/kitchen.glb'
 raw = path.read_bytes()
 magic, version, total = struct.unpack_from('<4sII', raw)
@@ -33,6 +34,8 @@ required += [
     'scene_environment',
     'scene_worktop',
     'stove_hearth',
+    'stove_support_wok',
+    'stove_support_stockpot',
     'stove_fire_wok',
     'stove_fire_stockpot',
     'tool_spatula',
@@ -120,11 +123,13 @@ for name in required:
         'boundsMin': [round(min(v[k] for v in vertices), 5) for k in range(3)],
         'boundsMax': [round(max(v[k] for v in vertices), 5) for k in range(3)],
     }
-assert report['anchors']['pot_wok']['origin'] == [-0.42, 0.9, 0.02]
-assert report['anchors']['pot_stockpot']['origin'] == [0.43, 0.9, -0.13]
+for ident, shape in COOKWARE.items():
+    name = 'pot_' + ident
+    assert report['anchors'][name]['origin'] == shape['origin']
+    rim_y = shape['origin'][1] + shape['rim'][1]
+    assert math.isclose(nodes[names[name]]['extras']['rim_y'], rim_y, abs_tol=0.00001)
+    assert report['anchors'][name]['boundsMax'][1] > rim_y
 assert report['anchors']['serve_plate']['origin'] == [1.24, 0.9, 0.3]
-assert report['anchors']['pot_wok']['boundsMax'][1] > 1.12
-assert report['anchors']['pot_stockpot']['boundsMax'][1] > 1.16
 assert report['anchors']['stove_fire_wok']['origin'] == [-0.42, 0.685, 0.565]
 assert report['anchors']['stove_fire_stockpot']['origin'] == [0.43, 0.685, 0.565]
 assert report['anchors']['stove_fire_wok']['boundsMax'][1] < 0.86
@@ -182,12 +187,19 @@ report['sourceBlend'] = {
 }
 if '--check-blend' in sys.argv:
     # 直接打开源场景，检查对象层级和可单独编辑的锅具。
-    code = """import bpy,json
+    code = f"""import bpy,json
+expected_pots={COOKWARE!r}
+""" + """\
 required=['scene_environment','scene_worktop','stove_hearth','pot_wok','pot_stockpot','tool_spatula','tool_ladle','tool_tray']
 assert all(name in bpy.data.objects for name in required)
 assert all(bpy.data.objects[name].parent is None for name in required)
 assert all(not any(term in obj.name for term in ['正面标签','标签横线','瓶盖','胡椒研磨器']) for obj in bpy.data.objects)
 assert all(len(bpy.data.objects[name].children)>4 for name in ['pot_wok','pot_stockpot'])
+for ident, shape in expected_pots.items():
+    pot = bpy.data.objects['pot_' + ident]
+    x, y, z = pot.matrix_world.translation
+    assert [round(value, 5) for value in (x, z, -y)] == shape['origin']
+    assert len(bpy.data.objects['stove_support_' + ident].children) == 3
 result={'actualOpen':'已通过','blender':bpy.app.version_string,'objects':len(bpy.context.scene.objects),'packedImages':sum(bool(image.packed_file) for image in bpy.data.images),'editablePotChildren':{name:len(bpy.data.objects[name].children) for name in ['pot_wok','pot_stockpot']},'toolCameraPresent':'厨具比例检查相机' in bpy.data.objects}
 print('KITCHEN_SOURCE_CHECK '+json.dumps(result,ensure_ascii=False),flush=True)
 """
@@ -213,6 +225,8 @@ print(json.dumps({k: v for k, v in report.items() if k != 'anchors'}, ensure_asc
 for n in [
     'pot_wok',
     'pot_stockpot',
+    'stove_support_wok',
+    'stove_support_stockpot',
     'serve_plate',
     'stove_fire_wok',
     'stove_fire_stockpot',

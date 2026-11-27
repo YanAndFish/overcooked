@@ -9,15 +9,18 @@
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python art/build_kitchen.py
 blender --background --factory-startup --python-exit-code 1 --python art/build_hearth_interior.py
+blender --background --factory-startup --python-exit-code 1 --python art/bake_daylight.py
 python3 art/check_kitchen.py --check-blend
 blender --background --factory-startup --python-exit-code 1 --python art/check_interior.py
 ```
 
-房间的厚墙、木梁、格窗、地砖和门板是 Blender 网格。木、石、灰泥与砖纹沿各个表面的 UV 铺设。`art/tripo/room-*.glb` 保存独立家具、植物和柴灶的原件。导出时多个果树或陶坛可以共用网格与纹理。石灶的两座炉膛与顶部锅孔在网格中各有深度，检查程序会从玩家所在一侧和灶顶分别投射射线。[房间检查结果](interior-check.json)
+木梁、地砖和灰泥的颜色、法线、粗糙度沿模型 UV 铺设。修改这些材质时，可用装有 NumPy 和 Pillow 的 Python 运行 `python3 art/prepare_surfaces.py`。柳条篮、炉身、山茱萸、雏菊等精细部件的原件保存在 `art/tripo`。
+
+移动墙体、窗格或大件家具后，重新导出两个场景，再运行窗光烘焙。烘焙器根据实际网格计算室内外的漫反射，并记录炉台位置的环境反光。实时阴影由格窗外的太阳投射。[房间几何检查](interior-check.json)
 
 ## 放置锅具与食材
 
-- 炒锅原点为 `(-0.42, 0.90, 0.02)`，锅沿高 1.122 米。汤锅原点为 `(0.43, 0.90, -0.13)`，锅沿高 1.163 米。备料台面高 0.90 米。
+- 炒锅中心为 `(-0.462, 0.890, 0.031)`，锅沿高 1.112 米。汤锅中心为 `(0.461, 0.890, 0.031)`，锅沿高 1.153 米。锅具建模、投料位置和翻炒动作共用同一份尺寸。[锅具尺寸](../src/scene/cookware-layout.json)
 - `stove_fire_wok` 与 `stove_fire_stockpot` 包含各自的柴木。运行时按各口锅的火力绘制火苗、火星和暖光。
 - `tool_spatula` 的铲面宽约 0.144 米，`tool_ladle` 的勺口直径约 0.154 米。精细版两把工具均来自 Tripo，原点在握柄末端。
 - 整料在料碟上呈现。下锅后会换成相应的刀工，例如土豆丝、滚刀块、藕片和玉米段。中心放在案面的食材、工具与锅口坐标可查阅布局文件。[布局](asset-layout.json) · [料碟与菜图](MARKET.md)

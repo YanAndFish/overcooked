@@ -5,7 +5,7 @@ export const LOOK_LIMITS = {
   /** 左右各能转头的角度，单位为弧度。 */
   yaw: THREE.MathUtils.degToRad(60),
   /** 从初始方向向上看的角度，单位为弧度。 */
-  up: THREE.MathUtils.degToRad(25),
+  up: THREE.MathUtils.degToRad(35),
   /** 从初始方向向下看的角度，单位为弧度。 */
   down: THREE.MathUtils.degToRad(29),
 }
@@ -37,11 +37,9 @@ export function frameKitchenCamera(camera: THREE.PerspectiveCamera, width: numbe
   const vertical = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(horizontal / 2)) / camera.aspect)
   camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vertical), 52, 104)
   camera.position.set(-0.1, 1.6, 1.72)
-  const pitch = camera.aspect > 1.5 && height <= 360
-    ? -0.48
-    : camera.aspect > 1.5 && height <= 450
-      ? -0.415
-      : -0.355
+  const pitch = camera.aspect >= 1
+    ? -0.51
+    : -0.355
   camera.rotation.set(pitch, 0, 0, 'YXZ')
   camera.updateProjectionMatrix()
   return pitch

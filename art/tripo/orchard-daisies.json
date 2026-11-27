@@ -1,0 +1,11 @@
+{
+  "name": "orchard-daisies",
+  "prompt": "雏菊与细叶组成的一丛矮花",
+  "version": "Nexus-v2.0-20260801",
+  "idempotencyKey": "window-wok-nexus-v2-orchard-daisies-01",
+  "reference": "art/references/orchard-daisies.png",
+  "referenceSha256": "1e4c4863331a1b03decfcfa457b6ad1af8c8b266038570c4770a812be7ca77f9",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21cad-6342-768f-a080-4f2a2b067c0e",
+  "modelId": "01a21caf-05af-78d6-a26a-ebccc5d78157"
+}
