@@ -120,9 +120,9 @@
   "ingredients": {
     "tomato": {
       "position": [
-        1.4,
+        1.26,
         0.944,
-        -0.45
+        -0.32
       ],
       "foodBaseY": 0.969,
       "maxSize": 0.3135,
@@ -131,11 +131,11 @@
     },
     "greens": {
       "position": [
-        1.99,
-        0.903,
-        -0.48
+        1.78,
+        0.944,
+        -0.28
       ],
-      "foodBaseY": 0.928,
+      "foodBaseY": 0.969,
       "maxSize": 0.3795,
       "replaceNode": "food_greens",
       "containerNode": "tray_greens"

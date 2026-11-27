@@ -5,6 +5,9 @@ from pathlib import Path
 import bpy
 
 
+PLASTER_REPEAT_METERS = 1.44
+
+
 def bind_surface(material, surface, dark=False):
     """沿模型 UV 使用原色和凹凸图，以 G、B 通道分别控制粗糙度与金属度。"""
     root = Path(__file__).resolve().parent / "textures" / "surfaces"

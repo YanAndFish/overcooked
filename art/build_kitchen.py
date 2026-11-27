@@ -15,7 +15,7 @@ TEX = ART / 'textures'
 sys.path.insert(0, str(ART))
 from build_hearth_fuel import FIREBOXES, build_firebox
 from build_linen import add_counter_linen
-from surface_material import bind_surface
+from surface_material import PLASTER_REPEAT_METERS, bind_surface
 COOKWARE = json.loads((ROOT / 'src/scene/cookware-layout.json').read_text(encoding='utf-8'))
 for folder in (ART, OUT, TEX):
     folder.mkdir(parents=True, exist_ok=True)
@@ -226,6 +226,12 @@ def box(name, location, size, material, bevel=0.01, parent=None):
         u0, v0 = (random.random(), random.random())
         for face in o.data.polygons:
             normal_axis = max(range(3), key=lambda axis: abs(face.normal[axis]))
+            if material == 'wall':
+                u, v = ((1, 2), (0, 2), (0, 1))[normal_axis]
+                for loop in face.loop_indices:
+                    vertex = o.location + o.data.vertices[o.data.loops[loop].vertex_index].co
+                    uv.data[loop].uv = (vertex[u] / PLASTER_REPEAT_METERS, vertex[v] / PLASTER_REPEAT_METERS)
+                continue
             u, v = sorted((a for a in range(3) if a != normal_axis), key=lambda a: lengths[a], reverse=True)
             for loop in face.loop_indices:
                 vertex = o.data.vertices[o.data.loops[loop].vertex_index].co
@@ -437,7 +443,7 @@ hearth['description'] = '石砌双炉膛、敞开拱门和锻铁锅架'
 
 # 用粗木板、榫接横梁和铁钉构成案台。
 for side in (-1, 1):
-    box('粗木案台底梁', (side * 1.97, 0.69, -0.12), (1.86, 0.23, 1.42), 'wood', 0.025, worktop)
+    box('粗木案台底梁', (side * 1.97, 0.69, -0.12), (1.86, 0.23, 1.30), 'wood', 0.025, worktop)
 for j in range(6):
     for side in (-1, 1):
         board = box(
@@ -454,8 +460,6 @@ for x in (-2.60, 2.60):
     box('案台实木脚柱', (x, 0.39, 0.36), (0.15, 0.78, 0.16), 'wood', 0.018, worktop)
     for y in (0.67, 0.80):
         sphere('案台锻铁钉', (x, y, 0.62), (0.012, 0.012, 0.004), 'castiron', worktop, 12)
-for side in (-1, 1):
-    box('备料柜前横梁', (side * 1.97, 0.46, 0.60), (1.86, 0.10, 0.10), 'wood', 0.018, worktop)
 box('窗台下方整面灰泥墙', (0, 0.625, -1.06), (6.3, 1.25, 0.18), 'wall', 0.02, environment)
 box('窗上灰泥', (0, 2.95, -1.06), (6.3, 0.54, 0.18), 'wall', 0.02, environment)
 box('左侧石墙', (-2.6, 1.99, -1.06), (1.25, 1.55, 0.18), 'wall', 0.02, environment)
@@ -499,7 +503,11 @@ for y in (0.94, 1.20):
     box('篱笆横木', (0, y, -4.39), (6.3, 0.04, 0.04), 'wood', 0.006, environment)
 
 
-rod('干草药挂杆', (1.67, 2.28, -0.83), (2.75, 2.28, -0.83), 0.018, 'castiron', environment)
+# 挂杆的两端扣在短铁托上，靠近烛台的一端留出净空。
+rod('干草药挂杆', (1.62, 2.274, -0.830), (2.178, 2.274, -0.830), 0.014, 'castiron', environment)
+for x in (1.642, 2.159):
+    box('草药挂杆的钉墙铁片', (x, 2.277, -0.897), (0.057, 0.082, 0.032), 'castiron', 0.010, environment)
+    rod('草药挂杆的短铁托', (x, 2.269, -0.896), (x, 2.274, -0.829), 0.012, 'castiron', environment)
 # 石炉由独立石块和拱门构成，门洞直接通向有柴火的炉膛。
 box('石炉后墙', (0, 0.70, -0.49), (1.83, 0.40, 0.14), 'stone_dark', 0.018, hearth)
 box('炉膛暗底', (0, 0.54, 0.03), (1.83, 0.075, 1.04), 'stone_dark', 0.018, hearth)
@@ -674,13 +682,13 @@ def prep(ident, pos, r=0.14, ma='white'):
     return parent, food
 
 
-# 番茄放在右后方的带柄木砧板上。
-box('备料橡木砧板', (1.40, 0.918, -0.45), (0.66, 0.032, 0.52), 'wood', 0.05)
-rod('砧板圆柄', (1.40, 0.92, -0.22), (1.40, 0.92, -0.10), 0.055, 'wood')
-tom, tf = prep('tomato', (1.40, 0.944, -0.45), 0.19, 'white')
+# 右案后方的厚砧板托住番茄和青菜，前排备料碟摆在木案上。
+box('右案的厚橡木砧板', (1.611, 0.92175, -0.312), (1.121, 0.0445, 0.520), 'wood', 0.011)
+tx, ty, tz = 1.26, 0.944, -0.32
+tom, tf = prep('tomato', (tx, ty, tz), 0.19, 'white')
 for dx, dz, s in [(-0.075, -0.02, 0.078), (0.075, 0.025, 0.083), (0, 0.075, 0.069)]:
-    x = 1.40 + dx
-    z = -0.45 + dz
+    x = tx + dx
+    z = tz + dz
     sphere('番茄果实', (x, 0.985 + s * 0.47, z), (s, s * 0.86, s), 'red', tf)
     for k in range(5):
         a = k * math.tau / 5
@@ -693,18 +701,18 @@ for dx, dz, s in [(-0.075, -0.02, 0.078), (0.075, 0.025, 0.083), (0, 0.075, 0.06
             12,
         )
         o.rotation_euler[2] = -a
-# 绿叶与香菇摆在左右两只浅碟中。
-gr, gf = prep('greens', (1.99, 0.903, -0.48), 0.23, 'blue')
+gx, gy, gz = 1.78, 0.944, -0.28
+gr, gf = prep('greens', (gx, gy, gz), 0.23, 'blue')
 for i in range(7):
     a = i * 0.8
-    x = 1.99 + math.cos(a) * 0.09
-    z = -0.48 + math.sin(a) * 0.075
-    rod('青菜白梗', (1.94, 0.935, -0.40), (x, 0.969, z), 0.012, 'stem', gf)
+    x = gx + math.cos(a) * 0.09
+    z = gz + math.sin(a) * 0.075
+    rod('青菜白梗', (gx - 0.05, gy + 0.032, gz + 0.08), (x, gy + 0.066, z), 0.012, 'stem', gf)
     leaf = sphere(
-        '青菜叶片', (x, 0.97, z - 0.04), (0.052, 0.022, 0.104), 'green' if i % 2 else 'leaflight', gf, 16
+        '青菜叶片', (x, gy + 0.067, z - 0.04), (0.052, 0.022, 0.104), 'green' if i % 2 else 'leaflight', gf, 16
     )
     leaf.rotation_euler[2] = a * 0.2
-    curve('叶脉', [(x, 0.986, z + 0.03), (x, 0.994, z - 0.03), (x, 0.985, z - 0.12)], 0.002, 'stem', gf)
+    curve('叶脉', [(x, gy + 0.083, z + 0.03), (x, gy + 0.091, z - 0.03), (x, gy + 0.082, z - 0.12)], 0.002, 'stem', gf)
 mu, mf = prep('mushroom', (-1.27, 0.904, -0.62), 0.18, 'white')
 for dx, dz in [(-0.07, -0.01), (0.055, -0.04), (0.02, 0.08)]:
     x = -1.27 + dx

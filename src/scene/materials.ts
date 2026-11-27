@@ -1,5 +1,26 @@
 import * as THREE from 'three'
 
+/** 斜看地面、石墙与长案时沿纹理方向采样，使表面细纹延伸到远处。 */
+export function filterRoomTextures(model: THREE.Object3D, samples: number): void {
+  model.traverse((part) => {
+    if (!(part instanceof THREE.Mesh))
+      return
+    const materials = Array.isArray(part.material)
+      ? part.material
+      : [part.material]
+    for (const material of materials) {
+      if (!(material instanceof THREE.MeshStandardMaterial))
+        continue
+      for (const texture of [material.map, material.normalMap, material.roughnessMap]) {
+        if (texture && texture.anisotropy < samples) {
+          texture.anisotropy = samples
+          texture.needsUpdate = true
+        }
+      }
+    }
+  })
+}
+
 /** 创建细密且深浅不均的旧铁锤纹。 */
 function ironTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')

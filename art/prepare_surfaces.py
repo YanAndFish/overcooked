@@ -57,9 +57,42 @@ def prepare(surface, saturation, tint, roughness, relief):
     save(surface + "-orm", np.stack((np.ones_like(rough), rough, np.zeros_like(rough)), axis=-1))
 
 
+def prepare_mineral(surface, saturation, tint, relief, rough_range):
+    """从矿物纹理中提取石孔和抹痕，让侧光显出起伏。"""
+    src = np.asarray(Image.open(TEXTURES / f"room-{surface}.jpg").convert("RGB")) / 255.0
+    tile = periodic(src)
+    luma = tile @ (0.2126, 0.7152, 0.0722)
+    save(surface, (luma[:, :, None] + saturation * (tile - luma[:, :, None])) * tint)
+
+    # 低频色带主要来自石材成分。取局部明暗来估计表面高度，避免整条色带看似凸起。
+    fine = blur(luma, 0.85)
+    middle = blur(luma, 5.0)
+    broad = blur(luma, 26.0)
+    height = relief * (0.74 * (fine - middle) + 1.18 * (middle - broad))
+    dx = np.roll(height, 1, axis=1) - np.roll(height, -1, axis=1)
+    dy = np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)
+    normal = np.stack((dx, dy, np.ones_like(dx)), axis=-1)
+    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+    save(surface + "-normal", normal * 0.5 + 0.5)
+
+    # 地面的磨亮处反光更集中。石坑与粗糙砂粒会把光散开。
+    grit = blur(np.abs(luma - middle), 3)
+    wear = np.clip(0.40 + 1.65 * (middle - broad) - 3.7 * grit, 0, 1)
+    smooth, coarse = rough_range
+    rough = coarse - (coarse - smooth) * wear
+    save(surface + "-orm", np.stack((np.ones_like(rough), rough, np.zeros_like(rough)), axis=-1))
+
+
+def prepare_masonry_surfaces():
+    """分别生成旧石地板、窗边砂岩和石灰抹墙的三套贴图。"""
+    prepare_mineral("floor-flags", 0.90, (1.07, 1.05, 1.04), 3.7, (0.45, 0.88))
+    prepare_mineral("wall-freestone", 0.57, (0.99, 1.00, 1.04), 4.7, (0.69, 0.96))
+    prepare_mineral("plaster", 0.50, (1.00, 0.985, 0.98), 3.1, (0.74, 0.96))
+
+
 if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True)
     prepare("timber", 0.80, (0.98, 1.02, 1.05), 0.70, 3.8)
     prepare("limestone", 0.57, (0.98, 1.0, 1.05), 0.88, 4.3)
-    prepare("plaster", 0.49, (1.0, 1.01, 1.04), 0.91, 3.0)
+    prepare_masonry_surfaces()
     prepare("brick", 0.76, (0.94, 0.96, 1.0), 0.86, 4.0)

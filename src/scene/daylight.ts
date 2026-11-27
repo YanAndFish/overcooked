@@ -1,16 +1,91 @@
 import * as THREE from 'three'
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js'
+import skyUrl from './courtyard-sky.jpg'
 import probeUrl from './daylight.bin?url'
 import daylight from './daylight.json'
+import { createWindowAir } from './window-air'
 
-/** 将烛焰放在蜡烛的灯芯上。点光源的范围只覆盖邻近墙面和铁托。 */
-export function lightWallCandles(interior: THREE.Object3D): void {
+/** 按蜡柱表面到灯芯的距离模拟透光，火焰附近的蜂蜡最亮。 */
+function warmWax(holder: THREE.Object3D, tip: THREE.Vector3): void {
+  holder.traverse((part) => {
+    if (!(part instanceof THREE.Mesh))
+      return
+    const surfaces = Array.isArray(part.material)
+      ? part.material
+      : [part.material]
+    const wax = surfaces.map((surface) => {
+      if (!(surface instanceof THREE.MeshStandardMaterial))
+        return surface
+      const mat = surface.clone()
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.wickTip = { value: tip }
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 fromWick;\nuniform vec3 wickTip;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nfromWick = (modelMatrix * vec4(transformed, 1.0)).xyz - wickTip;')
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 fromWick;')
+          .replace('#include <emissivemap_fragment>', /* glsl */ `
+            #include <emissivemap_fragment>
+            float wax = (1.0 - smoothstep(0.034, 0.050, length(fromWick.xz)))
+              * smoothstep(0.003, 0.015, -fromWick.y) * (1.0 - smoothstep(0.040, 0.104, -fromWick.y));
+            totalEmissiveRadiance += wax * vec3(1.04, 0.39, 0.049);
+          `)
+      }
+      mat.customProgramCacheKey = () => 'candle-wax'
+      return mat
+    })
+    part.material = Array.isArray(part.material)
+      ? wax
+      : wax[0]
+  })
+}
+
+/** 生成沿火芯向外渐淡的光晕，前方的实物可将其遮住。 */
+function candleHalo(): THREE.SpriteMaterial {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 96
+  const context = canvas.getContext('2d')!
+  const glow = context.createRadialGradient(48, 48, 0, 48, 48, 47)
+  glow.addColorStop(0, 'rgba(255,230,170,0.66)')
+  glow.addColorStop(0.14, 'rgba(255,180,77,0.24)')
+  glow.addColorStop(0.46, 'rgba(253,144,51,0.075)')
+  glow.addColorStop(1, 'rgba(255,130,42,0)')
+  context.fillStyle = glow
+  context.fillRect(0, 0, 96, 96)
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  return new THREE.SpriteMaterial({
+    map,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  })
+}
+
+/** 在真实灯芯上点火，返回随时间调整火苗和墙面照度的函数。 */
+export function lightWallCandles(interior: THREE.Object3D): (seconds: number) => void {
+  const lamps: Array<(seconds: number) => void> = []
   for (const side of ['left', 'right']) {
     const wick = interior.getObjectByName(`candle_wick_${side}`)
     if (!wick)
       continue
     const position = wick.getWorldPosition(new THREE.Vector3())
-    const light = new THREE.PointLight('#ffac57', 0.19, 1.5, 2)
+    if (wick.parent)
+      warmWax(wick.parent, position.clone())
+    const light = new THREE.PointLight('#ff983f', 1.45, 1.75, 2)
+    light.castShadow = true
+    light.shadow.mapSize.set(256, 256)
+    light.shadow.camera.near = 0.025
+    light.shadow.camera.far = light.distance
+    light.shadow.camera.updateProjectionMatrix()
+    light.shadow.bias = -0.0009
+    light.shadow.normalBias = 0.003
+    // 蜡柱透光，周围石灰岩也会回光。烛托下面能读出较淡的影子。
+    light.shadow.intensity = 0.42
+    light.shadow.radius = 5.5
+    // 烛芯和墙架固定，只需在房间载入后绘制一次它们的投影。
+    light.shadow.autoUpdate = false
+    light.shadow.needsUpdate = true
     const profile = [
       [0, 0],
       [0.004, 0.002],
@@ -19,17 +94,41 @@ export function lightWallCandles(interior: THREE.Object3D): void {
       [0.0018, 0.027],
       [0, 0.035],
     ]
-    const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 10)
+    const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r * 1.44, y * 1.52)), 14)
     const field = geometry.getAttribute('position')
     for (let i = 0; i < field.count; i++)
       field.setX(i, field.getX(i) + 4 * field.getY(i) ** 2)
     const flame = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-      color: new THREE.Color().setRGB(5.5, 2.7, 0.6),
+      color: new THREE.Color().setRGB(11.0, 4.5, 0.65),
     }))
     flame.position.copy(interior.worldToLocal(position))
+    const core = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(16, 12.4, 4.5),
+    }))
+    core.scale.set(0.78, 0.68, 0.78)
+    core.position.z = 0.0025
+    flame.add(core)
+    const halo = new THREE.Sprite(candleHalo())
+    halo.position.copy(flame.position)
+    halo.position.y += 0.026
+    halo.scale.set(0.18, 0.21, 1)
     light.position.copy(flame.position)
-    light.position.y += 0.019
-    interior.add(light, flame)
+    light.position.y += 0.039
+    interior.add(light, flame, halo)
+    const phase = side === 'right'
+      ? 2.3
+      : 0
+    lamps.push((time) => {
+      const flicker = 0.70 * Math.sin(time * 6.1 + phase) + 0.30 * Math.sin(time * 13.5 - phase)
+      light.intensity = 1.45 + 0.13 * flicker
+      halo.material.opacity = 0.90 + 0.08 * flicker
+      flame.scale.y = 1.16 + 0.10 * flicker
+      flame.rotation.z = flicker * 0.07
+    })
+  }
+  return (seconds) => {
+    for (const update of lamps)
+      update(seconds)
   }
 }
 
@@ -88,7 +187,7 @@ function windowReflection(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarge
   return reflection
 }
 
-/** 从格窗外向案台投射夕阳，并在屋内使用离线求出的天空光和木石反射光。 */
+/** 从格窗外投射暖阳，云天、室内漫反射和铁锅的环境反光分别取样。 */
 export async function lightKitchen(scene: THREE.Scene, renderer: THREE.WebGLRenderer, touch: boolean): Promise<() => void> {
   const sun = new THREE.DirectionalLight(daylight.sunColor, daylight.sunIntensity)
   sun.target.position.set(0, 1.1, 0.15)
@@ -104,12 +203,21 @@ export async function lightKitchen(scene: THREE.Scene, renderer: THREE.WebGLRend
     far: 16,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.0025
-  sun.shadow.bias = -0.00012
-  sun.shadow.radius = 2
-  const sky = new THREE.HemisphereLight('#e9eff0', '#8e694e', 0.38)
-  scene.add(sky, sun, sun.target)
-  const baked = await loadWindowBounce(renderer).catch(() => null)
+  sun.shadow.normalBias = 0.0018
+  sun.shadow.bias = -0.00009
+  sun.shadow.radius = 0.78
+  // 窗内的散射光经过浅色石墙和木案反射，给背光面留一点暖色。
+  const sky = new THREE.HemisphereLight('#ffe6c9', '#daa477', 0.68)
+  scene.add(sky, sun, sun.target, createWindowAir(new THREE.Vector3().fromArray(daylight.sunDirection).normalize(), touch))
+  const [baked, background] = await Promise.all([
+    loadWindowBounce(renderer).catch(() => null),
+    new THREE.TextureLoader().loadAsync(skyUrl).catch(() => null),
+  ])
+  if (background) {
+    background.colorSpace = THREE.SRGBColorSpace
+    background.mapping = THREE.EquirectangularReflectionMapping
+    scene.background = background
+  }
   const reflection = baked?.reflection ?? windowReflection(renderer)
   scene.environment = reflection.texture
   scene.environmentIntensity = baked ? 0.9 : 0.46
@@ -121,6 +229,7 @@ export async function lightKitchen(scene: THREE.Scene, renderer: THREE.WebGLRend
     baked?.grid.texture?.dispose()
     baked?.grid.dispose()
     sun.dispose()
+    background?.dispose()
     reflection.dispose()
   }
 }

@@ -1,0 +1,11 @@
+{
+  "name": "room-sill-marjoram",
+  "prompt": "陶盆内的马郁兰与两枝垂叶",
+  "version": "Nexus-v2.0-20260801",
+  "idempotencyKey": "window-wok-nexus-v2-room-sill-marjoram-01",
+  "reference": "art/references/room-sill-marjoram.png",
+  "referenceSha256": "f8adce1c7710a8ebca78a03e29213f65060df2abde51dd44eb3dce192c967360",
+  "method": "tripo_image_to_model",
+  "taskId": "01a21ce3-84d0-7e76-89cd-39d392084241",
+  "modelId": "01a21ce4-7488-7807-95a3-b15bdd76bb23"
+}

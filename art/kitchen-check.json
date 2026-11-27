@@ -1,8 +1,8 @@
 {
-  "glbBytes": 8233868,
+  "glbBytes": 9030828,
   "nodes": 98,
   "meshes": 61,
-  "triangles": 126704,
+  "triangles": 126764,
   "embeddedImages": 17,
   "requiredNodesPresent": [
     "pot_wok",
@@ -97,19 +97,19 @@
     },
     "pick_tomato": {
       "origin": [
-        1.4,
+        1.26,
         0.944,
-        -0.45
+        -0.32
       ],
       "boundsMin": [
-        1.21,
+        1.07,
         0.947,
-        -0.64
+        -0.51
       ],
       "boundsMax": [
-        1.59,
+        1.45,
         1.09539,
-        -0.26
+        -0.13
       ]
     },
     "pick_egg": {
@@ -131,19 +131,19 @@
     },
     "pick_greens": {
       "origin": [
-        1.99,
-        0.903,
-        -0.48
+        1.78,
+        0.944,
+        -0.28
       ],
       "boundsMin": [
-        1.76,
-        0.906,
-        -0.71016
+        1.55,
+        0.947,
+        -0.51016
       ],
       "boundsMax": [
-        2.22,
-        1.03808,
-        -0.25
+        2.01,
+        1.07908,
+        -0.05
       ]
     },
     "pick_mushroom": {
@@ -312,7 +312,7 @@
       ],
       "boundsMax": [
         2.9,
-        0.975,
+        0.944,
         0.65735
       ]
     },
@@ -477,10 +477,10 @@
   "printedLabelsAbsent": true,
   "sourceBlend": {
     "path": "art/window-wok-kitchen.blend",
-    "bytes": 4129779,
+    "bytes": 4925169,
     "actualOpen": "已通过",
     "blender": "5.2.1 LTS",
-    "objects": 366,
+    "objects": 367,
     "packedImages": 17,
     "editablePotChildren": {
       "pot_wok": 7,

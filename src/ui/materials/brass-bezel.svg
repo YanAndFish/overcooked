@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 84" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="brass" x2=".26" y2="1">
+      <stop stop-color="#f4d58d"/><stop offset=".2" stop-color="#a16a30"/>
+      <stop offset=".36" stop-color="#e9bd73"/><stop offset=".52" stop-color="#79501f"/>
+      <stop offset=".72" stop-color="#9b6b35"/><stop offset=".91" stop-color="#e5b663"/><stop offset="1" stop-color="#774719"/>
+    </linearGradient>
+    <linearGradient id="catch" x2=".17" y2="1">
+      <stop stop-color="#fff3bd"/><stop offset=".22" stop-color="#ffdda0"/>
+      <stop offset=".47" stop-color="#ae7935"/><stop offset=".84" stop-color="#f0c677"/><stop offset="1" stop-color="#5a3316"/>
+    </linearGradient>
+  </defs>
+  <path d="M36 5h178q9 0 12 8 18 4 19 29-1 24-19 29-3 8-12 8H36q-9 0-12-8Q6 67 5 42q1-25 19-29 3-8 12-8Z" fill="none" stroke="#241309" stroke-width="10"/>
+  <path d="M36 5h178q9 0 12 8 18 4 19 29-1 24-19 29-3 8-12 8H36q-9 0-12-8Q6 67 5 42q1-25 19-29 3-8 12-8Z" fill="none" stroke="url(#brass)" stroke-width="7"/>
+  <path d="M36 5h178q9 0 12 8 18 4 19 29-1 24-19 29-3 8-12 8H36q-9 0-12-8Q6 67 5 42q1-25 19-29 3-8 12-8Z" fill="none" stroke="url(#catch)" stroke-width="1.8"/>
+  <path d="M37 11h176q6 0 8 7 17 4 17 24 0 19-17 24-2 7-8 7H37q-6 0-8-7Q12 61 12 42q0-20 17-24 2-7 8-7Z" fill="none" stroke="#e3bd7770" stroke-width="1.1"/>
+</svg>

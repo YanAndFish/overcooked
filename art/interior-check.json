@@ -1,19 +1,21 @@
 {
-  "glbBytes": 12151064,
-  "triangles": 175933,
-  "embeddedImages": 49,
-  "editableMeshes": 614,
+  "glbBytes": 20141172,
+  "mainKitchenGlbBytes": 9030828,
+  "triangles": 196854,
+  "embeddedImages": 61,
+  "editableMeshes": 824,
   "tripoInstances": {
     "orchard-daisies": 4,
     "orchard-dogwood": 10,
     "room-basin": 1,
     "room-basket": 2,
     "room-cabinet": 2,
-    "room-herb-pot": 2,
+    "room-herb-pot": 1,
     "room-herbs": 3,
     "room-masonry": 1,
     "room-mortar": 1,
     "room-sconce": 2,
+    "room-sill-marjoram": 1,
     "room-steamer": 2,
     "room-storage-jar": 6,
     "room-tree": 3
@@ -40,12 +42,72 @@
       ]
     }
   },
+  "hearthBase": {
+    "brickMortarRecessMillimeters": [
+      6.1,
+      9.4
+    ],
+    "sillTopMillimeters": [
+      450.0,
+      451.5
+    ],
+    "sillThicknessMillimeters": [
+      73.2,
+      75.4
+    ],
+    "sillBelowOpeningsMillimeters": [
+      11.9,
+      14.3
+    ],
+    "sillFrontMeters": 0.632,
+    "clearOpeningSamples": 18
+  },
+  "stonework": {
+    "flagstones": {
+      "stoneSamples": 4853,
+      "visibleMortarSamples": 243,
+      "meanJointRecessMillimeters": 12.6,
+      "stoneSurfaceSpanMillimeters": 20.5
+    },
+    "windowMasonry": {
+      "stoneSamples": 2718,
+      "visibleMortarSamples": 197,
+      "meanJointRecessMillimeters": 14.1,
+      "stoneSurfaceSpanMillimeters": 18.2
+    },
+    "sideWallMasonry": {
+      "stoneSamples": 1395,
+      "visibleMortarSamples": 123,
+      "meanJointRecessMillimeters": 18.8,
+      "stoneSurfaceSpanMillimeters": 18.7
+    }
+  },
+  "worktopProps": {
+    "herbTopMeters": 1.82,
+    "candleWicks": {
+      "left": [
+        -2.74,
+        2.0818,
+        -0.6434
+      ],
+      "right": [
+        2.34,
+        2.0781,
+        -0.6203
+      ]
+    },
+    "sconceBackingContactMillimeters": {
+      "left": 8.1,
+      "right": 11.5
+    },
+    "boardTopMeters": 0.944
+  },
   "roomFit": {
     "basketClearanceMeters": {
       "sideCabinet": 0.1698,
-      "frontCabinet": 0.2158,
+      "frontCabinet": 0.2055,
       "rearCabinet": 1.0897,
-      "upperBasket": 0.7989
+      "upperBasket": 0.7985
     },
     "basketSupportGapMeters": [
       0.00025,
@@ -58,9 +120,90 @@
     "roofSamples": 12183,
     "roofThicknessMeters": 0.19
   },
+  "sideCabinetRailRecessMillimeters": {
+    "left": [
+      5.0,
+      5.0,
+      5.0
+    ],
+    "right": [
+      5.0,
+      5.0,
+      5.0
+    ]
+  },
   "meanIndirectIrradiance": {
-    "window": 0.4336,
-    "underRoof": 0.0244,
-    "unlitFirebox": 0.0163
+    "window": 0.52463,
+    "shadedWood": 0.02993,
+    "shadedStone": 0.05191,
+    "rangeFront": 0.2541,
+    "rightCabinet": 0.15355,
+    "rightFloor": 0.10661,
+    "underRoof": 0.00612,
+    "unlitFirebox": 0.00841
+  },
+  "rebuild": {
+    "blender": "5.2.1 LTS",
+    "daylightBaselineCommit": "45d167d8b4c92eec89e0c4ce8e8f5532fee3c057",
+    "commands": [
+      "python3 art/prepare_surfaces.py",
+      "blender --background --factory-startup --python-exit-code 1 --python art/build_kitchen.py",
+      "blender --background --factory-startup --python-exit-code 1 --python art/build_hearth_interior.py",
+      "blender --background --factory-startup --python-exit-code 1 --python art/bake_daylight.py",
+      "blender --background --factory-startup --python-exit-code 1 --python art/check_interior.py",
+      "git show 45d167d8b4c92eec89e0c4ce8e8f5532fee3c057:src/scene/daylight.bin > /tmp/window-wok-baseline-45d167d8.bin",
+      "git show 45d167d8b4c92eec89e0c4ce8e8f5532fee3c057:src/scene/daylight.json > /tmp/window-wok-baseline-45d167d8.json",
+      "python3 art/check_daylight.py /tmp/window-wok-baseline-45d167d8.bin --baseline-config /tmp/window-wok-baseline-45d167d8.json"
+    ]
+  },
+  "indirectIrradianceComparison": {
+    "window": {
+      "samples": 1,
+      "before": 0.54806,
+      "after": 0.52463,
+      "changePercent": -4.3
+    },
+    "shadedWood": {
+      "samples": 12,
+      "before": 0.04353,
+      "after": 0.02993,
+      "changePercent": -31.2
+    },
+    "shadedStone": {
+      "samples": 9,
+      "before": 0.07267,
+      "after": 0.05191,
+      "changePercent": -28.6
+    },
+    "rangeFront": {
+      "samples": 12,
+      "before": 0.18465,
+      "after": 0.2541,
+      "changePercent": 37.6
+    },
+    "rightCabinet": {
+      "samples": 9,
+      "before": 0.08283,
+      "after": 0.15355,
+      "changePercent": 85.4
+    },
+    "rightFloor": {
+      "samples": 9,
+      "before": 0.05933,
+      "after": 0.10661,
+      "changePercent": 79.7
+    },
+    "underRoof": {
+      "samples": 1,
+      "before": 0.0383,
+      "after": 0.00612,
+      "changePercent": -84.0
+    },
+    "unlitFirebox": {
+      "samples": 1,
+      "before": 0.02245,
+      "after": 0.00841,
+      "changePercent": -62.5
+    }
   }
 }

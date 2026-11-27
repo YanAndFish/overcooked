@@ -5,6 +5,7 @@ import type { HearthFire } from './fire'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { marketFoodIds } from '../shared'
+import { addBasinWater } from './basin'
 import { createBrothSurface } from './broth'
 import { constrainLook, frameKitchenCamera, LOOK_LIMITS, lookSensitivity, renderPixelRatio } from './camera'
 import { COOKWARE, potInteriorRadius } from './cookware'
@@ -12,7 +13,7 @@ import { lightKitchen, lightWallCandles } from './daylight'
 import { createDishGraphics, setDishScorch } from './dish'
 import { createHearthFire } from './fire'
 import { createMarketCut, createMarketWhole, isMarketFood } from './market'
-import { ageCookware, ripenTomato } from './materials'
+import { ageCookware, filterRoomTextures, ripenTomato } from './materials'
 import { createRoomSurround } from './surround'
 import { createFallbackTool, placeCookingTool, STIR_DURATION, updateCookingToolPose } from './tools'
 
@@ -179,6 +180,8 @@ function enableShadows(object: THREE.Object3D): void {
 /** 释放一个临时模型使用的几何体和材质。 */
 function releaseObject(object: THREE.Object3D): void {
   object.traverse((child) => {
+    if (child instanceof THREE.PointLight || child instanceof THREE.SpotLight)
+      child.shadow.dispose()
     if (!(child instanceof THREE.Mesh || child instanceof THREE.Sprite))
       return
     if (child.userData.sharedResources)
@@ -378,20 +381,20 @@ function receiveHearthBounce(range: THREE.Object3D, strength: THREE.Vector2): vo
           varying vec3 hearthStone;
 
           float hearthBounceAt(vec2 offset) {
-            vec2 fromFire = (offset - vec2(0.018, 0.104)) * vec2(6.4, 7.1);
-            float bowl = 1.0 - smoothstep(0.213, 0.290, length(offset));
-            return bowl * (0.19 + 0.81 * exp(-dot(fromFire, fromFire)));
+            vec2 fromFire = (offset - vec2(0.010, 0.199)) * vec2(6.0, 8.0);
+            float bowl = 1.0 - smoothstep(0.238, 0.360, length(offset));
+            return bowl * exp(-dot(fromFire, fromFire));
           }
         `)
         .replace('#include <lights_fragment_end>', /* glsl */ `
           #include <lights_fragment_end>
-          float cavity = smoothstep(0.790, 0.803, hearthStone.y) * (1.0 - smoothstep(0.854, 0.912, hearthStone.y));
+          float cavity = smoothstep(0.825, 0.875, hearthStone.y) * (1.0 - smoothstep(0.925, 0.950, hearthStone.y));
           float left = hearthBounceAt(hearthStone.xz - hearthCenters[0]);
           float right = hearthBounceAt(hearthStone.xz - hearthCenters[1]);
           float heat = dot(hearthStrength, vec2(left, right));
           vec3 stoneNormal = transformDirectionByInverseViewMatrix(normal, viewMatrix);
-          float exposure = 0.54 + 0.46 * saturate(stoneNormal.y);
-          vec3 warmBounce = vec3(0.92, 0.318, 0.094) * (heat * cavity * exposure);
+          float exposure = 0.39 + 0.61 * saturate(stoneNormal.y);
+          vec3 warmBounce = vec3(0.72, 0.19, 0.031) * (heat * cavity * exposure);
           reflectedLight.indirectDiffuse += warmBounce * mix(diffuseColor.rgb, vec3(0.105, 0.084, 0.062), 0.30);
         `)
     }
@@ -430,7 +433,7 @@ function createPotGraphics(id: PotId, scene: THREE.Scene, steamTexture: THREE.Te
     root.add(bubble)
     bubbles.push(bubble)
   }
-  const fire = createHearthFire(id)
+  const fire = createHearthFire(id, model)
   scene.add(fire.root)
   const [rimRadius, rimY, rimTube] = shape.rim
   const selection = new THREE.Mesh(
@@ -657,21 +660,22 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
     powerPreference: 'high-performance',
   })
   const touchDevice = window.matchMedia('(pointer: coarse)').matches
+  const surfaceSamples = Math.min(renderer.capabilities.getMaxAnisotropy(), touchDevice ? 4 : 8)
   let renderQuality = 1
   let slowSeconds = 0
   let fastSeconds = 0
   renderer.setPixelRatio(renderPixelRatio(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, touchDevice))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.02
+  renderer.toneMappingExposure = 2.18
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   canvas.style.touchAction = 'none'
   const scene = new THREE.Scene()
   const surround = createRoomSurround()
   scene.add(surround)
-  scene.background = new THREE.Color('#cbdeda')
-  scene.fog = new THREE.Fog('#d2dfda', 7, 20)
+  scene.background = new THREE.Color('#88bfed')
+  scene.fog = new THREE.Fog('#c4daea', 13, 36)
   const lighting = lightKitchen(scene, renderer, touchDevice)
   const camera = new THREE.PerspectiveCamera(55, 1, 0.04, 35)
   camera.rotation.order = 'YXZ'
@@ -680,6 +684,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   try {
     const gltf = await new GLTFLoader().loadAsync('/models/kitchen.glb')
     kitchen = gltf.scene
+    filterRoomTextures(kitchen, surfaceSamples)
     enableShadows(kitchen)
     scene.add(kitchen)
   }
@@ -705,11 +710,12 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
   const retiredMarketSources: THREE.Object3D[] = []
   const hearthBounce = new THREE.Vector2()
   let interiorRoot: THREE.Group | null = null
+  let updateCandles: ((seconds: number) => void) | undefined
   const placements: Partial<Record<IngredientId, [number, number, number]>> = {
     egg: [-1.46, 0.904, -0.4],
     mushroom: [-1.08, 0.904, -0.63],
     tomato: [1.26, 0.944, -0.32],
-    greens: [1.78, 0.904, -0.28],
+    greens: [1.78, 0.944, -0.28],
     salt: [1.38, 0.904, -0.98],
     water: [-1.8, 0.904, -0.92],
     oil: [2.18, 0.904, -0.98],
@@ -1249,6 +1255,7 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
       if (drag && !canvas.hasPointerCapture(drag.id))
         cancelDrag()
       elapsed += dt
+      updateCandles?.(elapsed)
       if (dt > 0 && elapsed > 4) {
         if (dt > 0.028) {
           slowSeconds += dt
@@ -1695,14 +1702,16 @@ export async function createKitchenScene(canvas: HTMLCanvasElement, handlers: Ki
         return
       }
       gltf.scene.name = '房间补充模型'
+      filterRoomTextures(gltf.scene, surfaceSamples)
       enableShadows(gltf.scene)
+      addBasinWater(gltf.scene)
       if (interiorRoot) {
         interiorRoot.removeFromParent()
         releaseObject(interiorRoot)
       }
       interiorRoot = gltf.scene
       scene.add(gltf.scene)
-      lightWallCandles(gltf.scene)
+      updateCandles = lightWallCandles(gltf.scene)
       const range = gltf.scene.getObjectByName('range_masonry')
       const replacesRange = Boolean(range)
       if (range)

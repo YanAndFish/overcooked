@@ -7,6 +7,7 @@
 安装 Blender 5.2，在项目根目录运行以下命令。`blender` 指向本机 Blender 可执行程序。
 
 ```sh
+python3 art/build_sky.py
 blender --background --factory-startup --python-exit-code 1 --python art/build_kitchen.py
 blender --background --factory-startup --python-exit-code 1 --python art/build_hearth_interior.py
 blender --background --factory-startup --python-exit-code 1 --python art/bake_daylight.py
@@ -14,9 +15,9 @@ python3 art/check_kitchen.py --check-blend
 blender --background --factory-startup --python-exit-code 1 --python art/check_interior.py
 ```
 
-木梁、地砖和灰泥的颜色、法线、粗糙度沿模型 UV 铺设。修改这些材质时，可用装有 NumPy 和 Pillow 的 Python 运行 `python3 art/prepare_surfaces.py`。柳条篮、炉身、山茱萸、雏菊等精细部件的原件保存在 `art/tripo`。
+地板使用含浅色矿粒的暖灰石灰岩，窗间墙和墙脚使用带凿痕的砂岩，柜架背后使用浅色石灰抹面。每块石头有独立的边缘和纹理坐标，石缝中有位置稍低的灰浆。三套底色原图保存在 `art/textures`。修改后运行 `python3 art/prepare_surfaces.py` 生成颜色、法线和粗糙度图，再重建房间。制图脚本使用 NumPy 和 Pillow。[厨房转角实拍](../docs/screenshots/kitchen-corner.webp)
 
-移动墙体、窗格或大件家具后，重新导出两个场景，再运行窗光烘焙。烘焙器根据实际网格计算室内外的漫反射，并记录炉台位置的环境反光。实时阴影由格窗外的太阳投射。[房间几何检查](interior-check.json)
+移动墙体、窗格或大件家具后，重新导出受影响的场景，再运行窗光烘焙。烘焙器沿网格的 UV 读取材料颜色，计算四次漫反射，也会记录炉台位置的环境反光。运行时，窗外的日光穿过窗格投影。两口炉各自照亮锅底、炉门和前方地面。[房间几何与光照检查](interior-check.json)
 
 ## 放置锅具与食材
 

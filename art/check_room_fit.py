@@ -25,7 +25,7 @@ def surfaces(names, keep=lambda p: True):
 def check_fit():
     """返回篮子的净空、布边间距及屋顶厚度。相交或悬空时会直接报错。"""
     up = Vector((0, 0, 1))
-    ground = surfaces("room_shell_stone", lambda v: v.z < 0.015)
+    ground = surfaces(("room_shell_floor-flags", "room_shell_floor-joint"), lambda v: v.z < 0.015)
     side = surfaces("side_cabinets_", lambda v: v.x < 0)
     front = surfaces(("front_joinery_timber", "front_joinery_woodend", "front_joinery_iron"), lambda v: v.x < 0)
     basket = surfaces("待收的空筐")

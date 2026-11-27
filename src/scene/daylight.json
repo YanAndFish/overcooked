@@ -2,7 +2,7 @@
   "min": [-4.15, -0.15, -6.35],
   "max": [4.15, 4.91, 3.65],
   "resolution": [40, 22, 34],
-  "sunDirection": [-0.39, 0.70, -1],
-  "sunColor": "#ffe3bd",
-  "sunIntensity": 3.45
+  "sunDirection": [-0.62, 0.82, -1],
+  "sunColor": "#ffd498",
+  "sunIntensity": 11.6
 }
